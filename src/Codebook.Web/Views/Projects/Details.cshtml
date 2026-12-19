@@ -1,0 +1,90 @@
+@model ProjectPage
+@{
+    var job=Model.Row.Job;
+    var balance=Model.Row.Balance;
+    var metrics=Model.Metrics;
+    var admin=User.IsInRole(Roles.Owner);
+    var pct=ProjectMetrics.Percent(job);
+    var tasks=Model.Parts.Where(x=>x.Kind=="attivita").ToList();
+    var roots=tasks.Where(x=>x.ParentId==null).ToList();
+    var sections=new Dictionary<string,string>{{"attivita","Attività e sottoattività"},{"ore","Ore lavorate"}};
+    if(admin) sections.Add("costo","Costi sostenuti");
+    sections.Add("file","Allegati");
+    ViewData["Title"]=job.Title;
+}
+<header class="page-header"><div><a asp-action="Index">← Progetti</a><h1>@job.Title</h1>
+@if(job.ClientId!=null){<a asp-controller="Customers" asp-action="Details" asp-route-id="@job.ClientId">@Model.Row.Client</a>}
+else {<p class="muted">Senza cliente</p>}</div>
+<div class="employee-actions"><a class="button secondary" asp-controller="Agenda" asp-action="New" asp-route-areaKey="azienda" asp-route-project="@job.Id">+ Evento</a><a class="button" asp-action="Edit" asp-route-id="@job.Id">Modifica</a>
+<a class="small-action danger-link" asp-action="ConfirmDelete" asp-route-id="@job.Id">Elimina</a></div></header>
+<section class="panel project-head">
+<div class="section-header"><strong>@job.Status · @(pct)%</strong><span>@(job.Category??"Altro") · Priorità @(job.Priority??"Normale")</span></div>
+<progress max="100" value="@pct" aria-label="Avanzamento progetto"></progress>
+@if(!string.IsNullOrWhiteSpace(job.Notes)){<p class="project-note">@job.Notes</p>}
+</section>
+<div class="summary-grid">
+<article class="metric"><span>Ore lavorate</span><strong>@metrics.Hours.ToString("0.##") h</strong><small>@tasks.Count(x=>x.Done) di @tasks.Count attività completate</small></article>
+@if(admin){
+<article class="metric"><span>Valore concordato</span><strong>@(job.Amount?.ToString("C")??"—")</strong><small>Margine previsto @(metrics.Expected?.ToString("C")??"—")</small></article>
+<article class="metric"><span>Incassato</span><strong>@balance.Paid.ToString("C")</strong><small>Residuo @(balance.Remaining?.ToString("C")??"—")</small></article>
+<article class="metric primary"><span>Margine sugli incassi</span><strong>@metrics.Margin.ToString("C")</strong><small>Incassi meno @metrics.Costs.ToString("C") di costi</small></article>
+<article class="metric"><span>Margine orario</span><strong>@(metrics.Hourly?.ToString("C")??"—")</strong><small>Margine sugli incassi per ora lavorata</small></article>
+}
+</div>
+@if(admin){
+<section class="panel section"><div class="section-header"><h2>Acconti e saldo</h2>
+@if(job.ClientId!=null && (balance.Remaining==null || balance.Remaining>0)){
+<div class="employee-actions">
+<a class="button secondary" asp-controller="Customers" asp-action="Item" asp-route-id="@job.ClientId" asp-route-kind="incassi" asp-route-acconto="true" asp-route-lavoro="@job.Id">+ Acconto</a>
+@if(job.Status=="Completato"){<a class="button" asp-controller="Customers" asp-action="Collect" asp-route-jobId="@job.Id">Registra saldo</a>}
+</div>}
+</div>
+@if(job.ClientId==null){<p class="muted">Collega un cliente da Modifica per registrare i pagamenti.</p>}
+else if(Model.Payments.Count==0){<p class="muted">Nessun pagamento ricevuto.</p>}
+@foreach(var payment in Model.Payments){
+<div class="client-line"><span>@(payment.Date?.ToString("dd/MM/yyyy")) · @(payment.Status??"Incasso") · @payment.Title</span>
+<strong>@(payment.Amount?.ToString("C"))</strong>
+<a asp-controller="Customers" asp-action="Item" asp-route-id="@job.ClientId" asp-route-kind="incassi" asp-route-itemId="@payment.Id">Modifica</a></div>}
+</section>}
+@foreach(var group in sections){
+    var kind=group.Key;
+    var rows=kind=="attivita"?roots.SelectMany(r=>new[]{r}.Concat(tasks.Where(t=>t.ParentId==r.Id))).ToList():Model.Parts.Where(x=>x.Kind==kind).ToList();
+    <section class="panel section">
+    <div class="section-header"><h2>@group.Value</h2>
+    @if(kind=="attivita"){<a asp-controller="Activities" asp-action="Index" asp-route-project="@job.Id">Apri elenco attività</a>}
+    @if(kind=="costo"){<strong>@metrics.Costs.ToString("C")</strong>}
+    @if(kind=="ore"){<strong>@metrics.Hours.ToString("0.##") h</strong>}
+    </div>
+    <form method="post" enctype="multipart/form-data" asp-action="Add" asp-route-id="@job.Id" class="project-add">
+    <input type="hidden" name="kind" value="@kind" />
+    @if(kind=="file"){
+        <label>PDF, JPG, PNG, TXT, DOCX, XLSX o ZIP · massimo 10 MB<input type="file" name="attachment" required accept=".pdf,.jpeg,.jpg,.png,.txt,.docx,.xlsx,.zip" /></label>
+    }else{
+        <label>Descrizione<input name="label" maxlength="250" required="@(kind=="attivita")" /></label>
+        @if(kind=="attivita"){
+            <label>Livello<select name="parentId"><option value="">Attività principale</option>
+            @foreach(var root in roots){<option value="@root.Id">Sottoattività di @root.Label</option>}</select></label>
+        }else{
+            <label>@(kind=="ore"?"Ore decimali (1,5 = 1 h 30 min)":"Importo (€)")<input name="quantity" inputmode="decimal" required /></label>
+        }
+    }
+    <button class="button secondary">@(kind=="file"?"Carica":"Aggiungi")</button>
+    </form>
+    @foreach(var entry in rows){
+        <div class="client-line @(entry.ParentId!=null?"subtask":"")">
+            @if(kind=="attivita"){
+                <form method="post" asp-action="Toggle" asp-route-id="@job.Id" asp-route-partId="@entry.Id">
+                    <button class="small-action">@(entry.Done?"Riapri":"Completa")</button>
+                </form>}
+            @if(kind=="file"){<a asp-action="Download" asp-route-id="@job.Id" asp-route-partId="@entry.Id">@entry.Label</a>}
+            else {<span class="@(entry.Done?"task-done":"")">@(entry.ParentId!=null?"↳ ":"")@entry.Label</span>}
+            @if(kind=="attivita"){
+                <small>@(entry.Done?"Completata":entry.InProgress==true?"In corso":"Da fare") · @(entry.Priority??"Normale") @(entry.Due?.ToString("dd/MM/yyyy")) @(entry.DueTime?.ToString("HH:mm"))</small>
+                <a asp-controller="Activities" asp-action="Edit" asp-route-id="@entry.Id">Modifica</a>
+            }
+            @if(entry.Quantity is decimal qty){<strong>@(kind=="ore"?qty.ToString("0.##")+" h":qty.ToString("C"))</strong>}
+            <form method="post" asp-action="Remove" asp-route-id="@job.Id" asp-route-partId="@entry.Id" onsubmit="return confirm('Eliminare questa voce?')">
+            <button class="small-action danger-link">Elimina</button></form>
+        </div>}
+    </section>
+}

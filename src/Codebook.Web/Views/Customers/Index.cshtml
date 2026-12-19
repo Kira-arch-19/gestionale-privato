@@ -1,0 +1,33 @@
+@model IReadOnlyList<ClientCard>
+@{
+    ViewData["Title"]="Clienti";
+    var tipo=ViewData["Tipo"] as string;
+    var admin=User.IsInRole(Roles.Owner);
+}
+<header class="page-header"><div><p class="eyebrow">Area aziendale</p><h1>Clienti</h1></div>
+<a class="button" href="~/azienda/clienti/nuovo">+ Nuovo cliente</a></header>
+<section class="panel">
+<form class="search" method="get">
+    <input type="search" name="q" value="@ViewData["Q"]" aria-label="Cerca clienti" placeholder="Nome, contatto, partita IVA…" />
+    <select name="tipo" aria-label="Tipo di cliente" style="width:auto">
+        <option value="">Tutti i clienti</option>
+        <option value="Privato" selected="@(tipo=="Privato")">Privati</option>
+        <option value="Azienda" selected="@(tipo=="Azienda")">Aziende</option>
+    </select>
+    <button class="button secondary">Cerca</button><a asp-action="Index">Azzera</a>
+</form>
+@if(Model.Count==0){<p class="empty">Nessun cliente trovato.</p>}
+else {
+<div class="table-wrap"><table>
+<thead><tr><th>Cliente</th><th>Contatti</th><th>Lavori svolti</th><th>Promemoria aperti</th>
+@if(admin){<th>Incassato</th><th>Ricorrente / mese</th>}</tr></thead>
+<tbody>
+@foreach(var row in Model){
+    var c=row.Client;
+    <tr><td><a asp-action="Details" asp-route-id="@c.Id"><strong>@c.Title</strong></a>
+    <div class="item-note">@(c.ClientKind ?? "Tipo da definire") · @c.Status</div></td>
+    <td>@c.ContactPhone<div>@c.ContactEmail</div></td><td>@row.Totals.Completed</td><td>@row.Totals.OpenReminders</td>
+    @if(admin){<td>@row.Totals.Paid.ToString("C")</td><td>@row.Totals.Monthly.ToString("C")</td>}</tr>
+}
+</tbody></table></div>}
+</section>

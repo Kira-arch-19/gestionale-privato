@@ -1,0 +1,56 @@
+@model PersonalHome
+@{
+    ViewData["Title"]="Panoramica personale";
+    var p=Model.Plan;
+    var today=p.Today;
+    var b=p.Budget(today);
+    var goal=p.Result(today);
+    var due=SavingsPlan.Last(today);
+    var late=Model.Reminders.Where(x=>PersonalRules.Late(x,today,Model.Clock)).Reverse().ToList();
+    var next=Model.Reminders.Where(x=>!PersonalRules.Late(x,today,Model.Clock)).ToList();
+    string? ListUrl(string module)=>Url.Action("List",new{areaKey="personale",module});
+    string? NewUrl(string module,string? tipo=null)=>Url.Action("Create",new{areaKey="personale",module,tipo});
+}
+<header class="page-header"><div><p class="eyebrow">Area personale · @today.ToString("dddd d MMMM")</p><h1>Panoramica</h1></div>
+<a class="button" href="@NewUrl("promemoria")">+ Promemoria</a></header>
+<section class="home-summary">
+<a class="home-balance" href="@ListUrl("movimenti")"><span>Disponibilità oggi</span><strong>@p.Balance.ToString("C")</strong>
+<div><span>Entrate · @today.ToString("MMM")<b>@b.Income.ToString("C")</b></span><span>Uscite · @today.ToString("MMM")<b>@b.Expenses.ToString("C")</b></span></div></a>
+<a class="panel home-goal" href="@ListUrl("risparmi")"><span>Risparmio di @today.ToString("MMMM")</span><strong>@b.Saved.ToString("C")</strong>
+@if(goal.Target is decimal amount){
+<progress max="100" value="@goal.Percent" aria-label="Risparmio mensile"></progress>
+<small>@(goal.Percent)% di @amount.ToString("C") · entro il @due.ToString("dd MMM")</small>
+<b>@(goal.Delta<0?"Mancano "+Math.Abs(goal.Delta).ToString("C"):"Raggiunto finora")</b>
+}else{<small>Imposta un obiettivo mensile →</small>}</a>
+<a class="panel home-goal" href="@ListUrl("budget")"><span>@(b.Source!=null && b.Remaining<0?"Oltre il budget":"Budget residuo")</span>
+<strong class="@(b.Remaining<0?"over":"")">@(b.Source==null?"Da impostare":Math.Abs(b.Remaining).ToString("C"))</strong>
+@if(b.Limit>0){<progress max="100" value="@((int)Math.Clamp(b.Expenses*100/b.Limit,0m,100m))" aria-label="Quota spesa"></progress>}
+<small>Speso @b.Expenses.ToString("C") @(b.Source==null?"":"su "+b.Limit.ToString("C"))</small><b>Vedi categorie →</b></a>
+</section>
+<nav class="quick-personal" aria-label="Operazioni rapide"><a href="@NewUrl("movimenti","Entrata")">+ Entrata</a><a href="@NewUrl("movimenti","Uscita")">− Uscita</a>
+<a asp-controller="Agenda" asp-action="New" asp-route-areaKey="personale">+ Evento</a><a href="@NewUrl("idee")">+ Pagina diario</a></nav>
+<div class="personal-grid">
+<section class="panel"><div class="section-header"><h2>Promemoria</h2><a href="@ListUrl("promemoria")">Tutti (@Model.Reminders.Count)</a></div>
+@if(late.Count>0){<a class="over" asp-action="List" asp-route-areaKey="personale" asp-route-module="promemoria" asp-route-filter="scaduti">@late.Count scaduti →</a>}
+@if(Model.Reminders.Count==0){<p class="muted">Nessun promemoria aperto.</p>}
+@foreach(var item in late.Take(2).Concat(next.Take(5))){
+    <div class="day-link"><a asp-action="Edit" asp-route-areaKey="personale" asp-route-module="promemoria" asp-route-id="@item.Id"><strong>@item.Title</strong><small>@(item.Date==today?"Oggi":item.Date?.ToString("dd MMM")) @(item.Time?.ToString("HH:mm"))</small></a>
+    <form method="post" asp-action="MemoState" asp-route-areaKey="personale" asp-route-id="@item.Id">
+    <input type="hidden" name="origin" value="home"/><button class="small-action" name="complete" value="true">Fatto</button></form></div>
+}
+</section>
+<section class="panel"><div class="section-header"><h2>Prossimi impegni</h2><a asp-controller="Agenda" asp-action="Index" asp-route-areaKey="personale">Agenda</a></div>
+@if(Model.Events.Count==0){<p class="muted">Nessun evento in programma.</p>}
+@foreach(var e in Model.Events){
+    <a class="day-link" asp-controller="Agenda" asp-action="Edit" asp-route-areaKey="personale" asp-route-id="@e.Id"><span>@(e.Date==today?"Oggi":e.Date?.ToString("dd MMM"))<small>@(e.Time?.ToString("HH:mm")??"Tutto il giorno")</small></span><strong>@e.Title<small>@e.Status</small></strong></a>
+}
+@if(goal.Target.HasValue){<a class="day-link" href="@ListUrl("risparmi")"><span>@due.ToString("dd MMM")</span><strong>Verifica risparmio<small>@goal.Status</small></strong></a>}
+</section>
+<section class="panel"><div class="section-header"><h2>Diario CEO</h2><a href="@ListUrl("idee")">Tutte le pagine</a></div>
+@if(Model.Pages.Count==0){<a href="@NewUrl("idee")">Scrivi la prima riflessione →</a>}
+@foreach(var pageItem in Model.Pages){
+    <a class="day-link" href="@(ListUrl("idee"))#entry-@pageItem.Id"><span>@PersonalRules.PageDate(pageItem).ToString("dd MMM")</span><strong>@pageItem.Title<small>@pageItem.Status</small></strong></a>
+}
+</section>
+<a class="panel home-goal" asp-action="List" asp-route-areaKey="personale" asp-route-module="risparmi" asp-route-years="1"><span>Saldo stimato tra un anno</span><strong>@((p.Balance+b.Growth(1)).ToString("C"))</strong><small>Se ripeti per 12 mesi il risparmio registrato finora questo mese.</small><b>Cambia simulazione →</b></a>
+</div>

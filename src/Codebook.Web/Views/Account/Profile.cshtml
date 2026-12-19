@@ -1,0 +1,14 @@
+@model EmployeeEditInput
+@{ ViewData["Title"] = "Il mio account"; }
+<h1>Il mio account</h1>
+<section class="panel form-panel">
+    <p class="eyebrow">@(User.IsInRole(Roles.Owner) ? "Amministratore" : "Dipendente")</p>
+    <p><strong>@User.Identity?.Name</strong></p>
+    <form method="post" asp-action="Profile">
+        <div asp-validation-summary="All" class="validation"></div>
+        <div class="field"><label asp-for="DisplayName">Nome e cognome</label>
+        <input asp-for="DisplayName" maxlength="120" autocomplete="name" required /></div>
+        <div class="form-actions"><button class="button" type="submit">Salva nome</button>
+        <a class="button secondary" asp-action="Password">Cambia password</a></div>
+    </form>
+</section>

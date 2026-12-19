@@ -1,0 +1,40 @@
+@model ProjectInput
+@{
+    var id=ViewContext.RouteData.Values["id"];
+    ViewData["Title"]=id==null?"Nuovo progetto":"Modifica progetto";
+    var clients=(List<BusinessEntry>)ViewData["Clients"]!;
+}
+<a asp-action="Index">← Progetti</a><h1>@ViewData["Title"]</h1>
+<section class="panel form-panel">
+<form method="post" asp-antiforgery="true">
+<div class="validation" asp-validation-summary="All"></div>
+<div class="field"><label asp-for="Title">Nome progetto</label><input asp-for="Title" maxlength="150" /></div>
+<div class="field"><label asp-for="ClientId">Cliente</label><select asp-for="ClientId"><option value="">Senza cliente</option>
+@foreach(var c in clients){<option value="@c.Id">@c.Title</option>}</select></div>
+<div class="client-fields">
+<div class="field"><label asp-for="Category">Tipologia</label><select asp-for="Category">
+@foreach(var s in ProjectInput.Types){<option value="@s">@s</option>}</select></div>
+<div class="field"><label asp-for="Priority">Priorità</label><select asp-for="Priority">
+@foreach(var s in ProjectInput.Levels){<option value="@s">@s</option>}</select></div>
+<div class="field"><label asp-for="Status">Stato</label><select asp-for="Status">
+@foreach(var s in ProjectInput.States){<option value="@s">@s</option>}</select></div>
+<div class="field"><label asp-for="Progress">Avanzamento (%)</label><input asp-for="Progress" type="number" min="0" max="100" step="1" /></div>
+</div>
+@if(User.IsInRole(Roles.Owner)){
+<div class="field"><label asp-for="Amount">Valore concordato (€)</label><input asp-for="Amount" inputmode="decimal" placeholder="Da definire" /></div>}
+<div class="field"><label asp-for="Notes">Note</label><textarea asp-for="Notes" rows="5"></textarea></div>
+<div class="form-actions"><button class="button">Salva progetto</button>
+@if(id==null){<a class="button secondary" asp-action="Index">Annulla</a>}else{<a class="button secondary" asp-action="Details" asp-route-id="@id">Annulla</a>}</div>
+</form></section>
+<script>
+const statusField=document.getElementById('Status'), pct=document.getElementById('Progress');
+function syncProgress(){
+ const completed=statusField.value==='Completato', waiting=statusField.value==='Da iniziare';
+ pct.readOnly=completed||waiting;
+ pct.max=completed?'100':'99';
+ if(completed) pct.value='100';
+ else if(waiting) pct.value='0';
+ else if(Number(pct.value)>99) pct.value='99';
+}
+statusField.addEventListener('change',syncProgress); syncProgress();
+</script>

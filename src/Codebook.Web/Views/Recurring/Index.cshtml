@@ -1,0 +1,61 @@
+@model PlanPage
+@{
+    ViewData["Title"]="Pagamenti ricorrenti";
+    var month=Model.Month.ToString("yyyy-MM");
+    var today=Model.Today.ToString("yyyy-MM-dd");
+    var due=Model.Rows.Count(x=>x.Due && x.Receipt==null);
+    var paid=Model.Rows.Where(x=>x.Receipt!=null).ToList();
+}
+<header class="page-header"><div><p class="eyebrow">Area aziendale</p><h1>Pagamenti ricorrenti</h1>
+<p class="subtitle">Scegli il mese di competenza. I totali della panoramica seguono la data in cui hai ricevuto il denaro.</p></div>
+<a class="button secondary" asp-controller="Customers" asp-action="Index">Clienti</a></header>
+<div class="panel">
+<div class="plan-bar">
+<div class="plan-period">
+<a class="small-action" asp-action="Index" asp-route-client="@Model.Client" asp-route-month="@(Model.Month.AddMonths(-1).ToString("yyyy-MM"))" aria-label="Mese precedente">←</a>
+<h2>@Model.Month.ToString("MMMM yyyy")</h2>
+<a class="small-action" asp-action="Index" asp-route-client="@Model.Client" asp-route-month="@(Model.Month.AddMonths(1).ToString("yyyy-MM"))" aria-label="Mese successivo">→</a>
+</div>
+<form method="get" class="bill-controls">
+<label>Competenza<input type="month" name="month" value="@month" required /></label>
+<label>Cliente<select name="client"><option value="">Tutti i clienti</option>
+@foreach(var c in Model.Clients){<option value="@c.Id" selected="@(c.Id==Model.Client)">@c.Title</option>}</select></label>
+<button class="button secondary">Mostra</button><a asp-action="Index">Mese corrente</a>
+</form>
+</div>
+<p class="subtitle">@due da registrare · @paid.Count pagati · @(paid.Sum(x=>x.Receipt?.Amount??0m).ToString("C")) per il mese selezionato</p>
+</div>
+@if(Model.Rows.Count==0){<p class="empty">Nessun canone. Aggiungilo dalla scheda cliente in Compensi ricorrenti.</p>}
+@foreach(var row in Model.Rows){
+    var p=row.Plan;
+    var r=row.Receipt;
+    var name="plan-"+p.Id;
+    <section class="panel section bill" id="@name">
+    <div class="section-header"><div><a asp-controller="Customers" asp-action="Details" asp-route-id="@p.ClientId">@row.Client</a>
+    <h3>@p.Title</h3><span class="muted">@p.Status · @(p.Amount?.ToString("C")??"Importo da definire")</span></div>
+    @if(r!=null){<span class="status state-active">Pagato il @(r.Date?.ToString("dd/MM/yyyy")) · @(r.Amount?.ToString("C"))</span>}
+    else if(row.Due){<span class="status state-pending">Da registrare</span>}
+    else{<span class="status state-inactive">@(p.Date==null && p.Status!="Mensile"?"Imposta la data iniziale":"Non previsto nel mese")</span>}
+    </div>
+    @if(row.Due || r!=null){
+        <form class="bill-controls" method="post" asp-action="Pay" asp-route-planId="@p.Id">
+        <input type="hidden" name="month" value="@month" /><input type="hidden" name="client" value="@Model.Client"/>
+        <input type="hidden" name="receiptId" value="@(r?.Id)"/>
+        <label>Data di incasso<input type="date" name="received" max="@today" value="@((r?.Date??Model.Today).ToString("yyyy-MM-dd"))" required/></label>
+        <label>Importo ricevuto (€)<input type="text" inputmode="decimal" name="amount" value="@((r?.Amount??p.Amount)?.ToString("0.00"))" required /></label>
+        <button class="button" name="operation" value="save">@(r==null?"Segna come pagato":"Salva correzione")</button>
+        @if(r!=null){<button class="button secondary" name="operation" value="unlink" formnovalidate onclick="return confirm('Scollegare il mese mantenendo l’incasso nello storico?')">Scollega mese</button>}
+        </form>
+        @if(r==null && row.Available.Count>0){
+            <details><summary>Hai già inserito questo incasso? Collegalo senza duplicarlo</summary>
+            <form class="bill-controls" method="post" asp-action="Pay" asp-route-planId="@p.Id">
+            <input type="hidden" name="month" value="@month" /><input type="hidden" name="client" value="@Model.Client"/>
+            <label>Incassi indipendenti<select name="existing" required><option value="">Seleziona un incasso</option>
+            @foreach(var entry in row.Available){<option value="@entry.Id">@(entry.Date?.ToString("dd/MM/yyyy")) · @entry.Title · @(entry.Amount?.ToString("C"))</option>}
+            </select></label><button class="button secondary" name="operation" value="link">Collega incasso</button>
+            </form></details>
+        }
+    }
+    <a class="bill-link" asp-controller="Customers" asp-action="Item" asp-route-id="@p.ClientId" asp-route-kind="canoni" asp-route-itemId="@p.Id">Modifica canone</a>
+    </section>
+}

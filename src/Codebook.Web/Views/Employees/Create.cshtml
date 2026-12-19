@@ -1,0 +1,15 @@
+@model EmployeeInput
+@{
+    ViewData["Title"] = "Nuovo dipendente";
+}
+<header class="page-header"><div><p class="eyebrow"><a asp-action="Index">Dipendenti</a></p><h1>Nuovo dipendente</h1><p class="subtitle">Il nuovo account potrà accedere solo all'area aziendale.</p></div></header>
+<div class="panel form-panel">
+    <form asp-action="Create" method="post">
+        <div asp-validation-summary="All" class="validation"></div>
+        <div class="field"><label asp-for="DisplayName">Nome e cognome</label><input asp-for="DisplayName" maxlength="120" autocomplete="off" required /><span asp-validation-for="DisplayName"></span></div>
+        <div class="field"><label asp-for="Email">Email per l'accesso</label><input asp-for="Email" autocomplete="off" type="email" required /><span asp-validation-for="Email"></span></div>
+        <div class="field"><label asp-for="Password">Password temporanea</label><input asp-for="Password" type="password" autocomplete="new-password" required /><small>Almeno 12 caratteri, maiuscole, minuscole, un numero e un simbolo. Il dipendente dovrà cambiarla al primo accesso.</small></div>
+        <div class="field"><label asp-for="ConfirmPassword">Conferma password temporanea</label><input asp-for="ConfirmPassword" type="password" autocomplete="new-password" required /></div>
+        <div class="form-actions"><button class="button" type="submit">Crea account</button><a asp-action="Index" class="button secondary">Annulla</a></div>
+    </form>
+</div>

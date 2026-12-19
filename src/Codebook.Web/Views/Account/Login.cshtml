@@ -1,0 +1,15 @@
+@model LoginInput
+@{
+    ViewData["Title"] = "Accedi";
+}
+<div class="auth-card">
+    <div class="brand"><span class="mark">C</span><strong>codebook<span class="brand-dot">.</span></strong></div>
+    <h1>Accedi</h1><p class="subtitle">Gestionale aziendale e personale</p>
+    <form method="post" asp-action="Login">
+        <input asp-for="ReturnUrl" type="hidden" />
+        <div asp-validation-summary="All" class="validation"></div>
+        <div class="field"><label asp-for="Email">Email</label><input asp-for="Email" type="email" autocomplete="username" required /></div>
+        <div class="field"><label asp-for="Password">Password</label><input asp-for="Password" type="password" autocomplete="current-password" required /></div>
+        <button class="button full" type="submit">Entra in Codebook</button>
+    </form>
+</div>

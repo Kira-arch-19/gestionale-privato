@@ -1,0 +1,40 @@
+@model CustomerInput
+@{
+    var id=ViewContext.RouteData.Values["id"];
+    ViewData["Title"]=id==null?"Nuovo cliente":"Modifica cliente";
+}
+<header class="page-header"><div><a asp-action="Index">← Clienti</a><h1>@ViewData["Title"]</h1>
+<p class="subtitle">Tutti i dati sono facoltativi. Se lasci il nome vuoto, verrà assegnato un codice cliente.</p></div></header>
+@if(ViewData["OriginalTitle"] is string oldTitle){<p>Nome attuale <strong>@oldTitle</strong></p>}
+<section class="panel form-panel">
+<form method="post" asp-antiforgery="true">
+<div asp-validation-summary="All" class="validation"></div>
+<div class="client-fields">
+<div class="field"><label asp-for="Kind">Tipo di cliente</label><select asp-for="Kind"><option value="">Da definire</option><option>Privato</option><option>Azienda</option></select></div>
+<div class="field"><label asp-for="Status">Stato</label><select asp-for="Status"><option>Attivo</option><option>Potenziale</option><option>Archiviato</option></select></div>
+<div class="field"><label asp-for="Phone">Telefono</label><input asp-for="Phone" type="tel" /></div>
+</div>
+<section id="person"><h2>Privato</h2><div class="client-fields">
+<div class="field"><label asp-for="FirstName">Nome</label><input asp-for="FirstName" /></div>
+<div class="field"><label asp-for="LastName">Cognome</label><input asp-for="LastName" /></div>
+<div class="field"><label asp-for="Address">Indirizzo</label><input asp-for="Address" /></div></div></section>
+<section id="company"><h2>Azienda</h2><div class="client-fields">
+<div class="field"><label asp-for="CompanyName">Denominazione</label><input asp-for="CompanyName" /></div>
+<div class="field"><label asp-for="VatNumber">Partita IVA</label><input asp-for="VatNumber" /></div>
+<div class="field"><label asp-for="Email">Email</label><input asp-for="Email" /></div>
+<div class="field"><label asp-for="Sdi">Codice SDI</label><input asp-for="Sdi" /></div>
+<div class="field"><label asp-for="Pec">PEC</label><input asp-for="Pec" /></div>
+</div></section>
+<div class="field"><label asp-for="Notes">Note</label><textarea asp-for="Notes" rows="3"></textarea></div>
+<div class="form-actions"><button class="button">Salva cliente</button><a class="button secondary" asp-action="Index">Annulla</a></div>
+</form></section>
+<script>
+const kind=document.getElementById('Kind');
+function fields(){
+ for(const [section,value] of [['person','Privato'],['company','Azienda']]){
+ const el=document.getElementById(section);
+ el.hidden=!!kind.value && kind.value!==value;
+ el.querySelectorAll('input').forEach(x=>x.disabled=el.hidden);
+ }}
+kind.addEventListener('change',fields);fields();
+</script>

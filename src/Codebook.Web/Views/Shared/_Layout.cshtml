@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#172537" />
+    <title>@ViewData["Title"] · Codebook</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/phone.css" asp-append-version="true" />
+    <script defer src="~/js/phone.js" asp-append-version="true"></script>
+</head>
+<body>
+@if (User.Identity?.IsAuthenticated == true && Context.Items["Codebook.MustChangePassword"] is true)
+{
+    <main class="auth-shell">
+        <div class="auth-card">
+            <div class="brand"><span class="mark">C</span><strong>codebook<span class="brand-dot">.</span></strong></div>
+            @RenderBody()
+            <form asp-controller="Account" asp-action="Logout" method="post" class="forced-logout"><button type="submit" class="button secondary full">Esci</button></form>
+        </div>
+    </main>
+}
+else if (User.Identity?.IsAuthenticated == true)
+{
+    var area = ViewContext.RouteData.Values["areaKey"]?.ToString() ?? "azienda";
+    var currentModule = ViewContext.RouteData.Values["controller"]?.ToString()=="Recurring" ? "canoni" : ViewContext.RouteData.Values["controller"]?.ToString()=="Agenda" ? "agenda" : ViewContext.RouteData.Values["controller"]?.ToString()=="Activities" ? "attivita" : ViewContext.RouteData.Values["controller"]?.ToString() == "Customers" ? "clienti" : ViewContext.RouteData.Values["controller"]?.ToString()=="Projects" ? "progetti" : ViewContext.RouteData.Values["module"]?.ToString();
+    var isOwner = User.IsInRole(Roles.Owner);
+    var isPersonal = area == "personale" && isOwner;
+    var workspace = isPersonal ? Workspace.Personal : Workspace.Business;
+    <div class="shell">
+      <aside class="sidebar" id="app-menu">
+        <button type="button" class="menu-trigger" aria-expanded="false" aria-controls="app-navigation account-actions">☰ Menu</button>
+        <a class="brand" asp-controller="Home" asp-action="Index"><span class="mark">C</span><strong>codebook<span class="brand-dot">.</span></strong></a>
+        <div class="switcher">
+          <a class="@(!isPersonal ? "active" : "")" asp-controller="Workspace" asp-action="Overview" asp-route-areaKey="azienda">Azienda</a>
+          @if (isOwner) {
+            <a class="@(isPersonal ? "active" : "")" asp-controller="Workspace" asp-action="Overview" asp-route-areaKey="personale">Personale</a>
+          }
+        </div>
+        <nav id="app-navigation" class="navigation" aria-label="Navigazione principale">
+            <a class="@(currentModule is null ? "selected" : "")" asp-controller="Workspace" asp-action="Overview" asp-route-areaKey="@Modules.Area(workspace)">Panoramica</a>
+            @foreach (var module in Modules.All.Where(x => x.Workspace == workspace))
+            {
+                <a class="@(currentModule == module.Slug ? "selected" : "")" asp-controller="Workspace" asp-action="List" asp-route-areaKey="@Modules.Area(workspace)" asp-route-module="@module.Slug">@module.Name</a>
+            }
+            @if (isOwner && !isPersonal) {
+                <a class="@(currentModule=="canoni"?"selected":"")" asp-controller="Recurring" asp-action="Index">Pagamenti ricorrenti</a>
+                @* Codebook-Menu: <a asp-controller="Employees" asp-action="Index">Dipendenti</a> *@
+            }
+        </nav>
+        <div class="sidebar-bottom" id="account-actions">
+            <small>@(isOwner ? "Amministratore" : "Dipendente")</small>
+            <div class="email">@(Context.Items["Codebook.DisplayName"] as string ?? User.Identity.Name)</div>
+            <a asp-controller="Account" asp-action="Profile">Il mio account</a>
+            <a asp-controller="Account" asp-action="Password">Cambia password</a>
+            <form asp-controller="Account" asp-action="Logout" method="post"><button type="submit" class="logout">Esci</button></form>
+        </div>
+      </aside>
+      @if(isPersonal){
+          <nav class="phone-tabs" aria-label="Scorciatoie personali">
+          <a class="@(currentModule==null?"on":"")" asp-controller="Workspace" asp-action="Overview" asp-route-areaKey="personale">Inizio</a>
+          <a class="@(currentModule=="movimenti" || currentModule=="budget" || currentModule=="risparmi"?"on":"")" asp-controller="Workspace" asp-action="List" asp-route-areaKey="personale" asp-route-module="movimenti">Finanze</a>
+          <a class="@(currentModule=="agenda"?"on":"")" asp-controller="Agenda" asp-action="Index" asp-route-areaKey="personale">Agenda</a>
+          <a class="@(currentModule=="idee"?"on":"")" asp-controller="Workspace" asp-action="List" asp-route-areaKey="personale" asp-route-module="idee">Diario</a>
+          </nav>
+      }
+      <main class="main">
+        @if (TempData["Notice"] is string notice) { <div class="notice" role="status">@notice</div> }
+        @RenderBody()
+      </main>
+    </div>
+}
+else
+{
+    <main class="auth-shell">@RenderBody()</main>
+}
+</body>
+</html>

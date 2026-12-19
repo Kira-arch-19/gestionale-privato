@@ -1,0 +1,83 @@
+@model CompanySummary
+@{
+    ViewData["Title"]="Panoramica aziendale";
+    var today=DateOnly.FromDateTime(Model.Local);
+    var admin=User.IsInRole(Roles.Owner);
+    var zone=TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
+    string? LinkFor(BoardLine line)=>line.Target switch {
+        "Projects"=>Url.Action("Details","Projects",new{id=line.Id}),
+        "Agenda"=>Url.Action("Edit","Agenda",new{areaKey="azienda",id=line.Id}),
+        _=>Url.Action("Edit","Activities",new{id=line.Id})};
+}
+<header class="page-header"><div><p class="eyebrow">Area aziendale</p><h1>Panoramica</h1></div>
+<a class="button secondary" asp-controller="Agenda" asp-action="Index" asp-route-areaKey="azienda" asp-route-view="giorno">@Model.Local.ToString("dddd d MMMM yyyy")</a></header>
+@if(admin){
+<section class="board-kpis" aria-label="Guadagni prima delle imposte">
+@foreach(var period in Model.Money){
+    <article class="metric @(period.Label=="Questo mese"?"primary":"")">
+        <span>Guadagni · @period.Label</span>
+        <strong class="@(period.Margin<0?"negative":"")">@period.Margin.ToString("C")</strong>
+        <div class="board-money"><small>Incassi</small><b>@period.Received.ToString("C")</b>
+        <small>Costi</small><b>@period.Spent.ToString("C")</b></div>
+    </article>
+}
+</section>
+<p class="board-help">Margine prima delle imposte. Gli incassi seguono la data del pagamento, i costi di progetto il giorno di registrazione.</p>
+}
+<section class="board-stats" aria-label="Riepilogo azienda">
+<a asp-controller="Projects" asp-action="Index" asp-route-stato="Completato"><span>Progetti completati</span><strong>@Model.Completed</strong><small>@Model.Open ancora aperti</small></a>
+<a asp-controller="Customers" asp-action="Index"><span>Clienti</span><strong>@Model.Clients</strong><small>Totale anagrafiche</small></a>
+@if(admin){
+    if(Model.Best is BestClient best){
+        <a asp-controller="Customers" asp-action="Details" asp-route-id="@best.Id"><span>Cliente più pagante</span><strong>@best.Name</strong><small>@best.Paid.ToString("C") incassati in totale</small></a>
+    }else{<div><span>Cliente più pagante</span><strong>—</strong><small>Nessun incasso registrato</small></div>}
+    <a asp-controller="Recurring" asp-action="Index"><span>Canoni del mese</span><strong>@Model.Outstanding</strong><small>Pagamenti da registrare</small></a>
+}
+</section>
+<section class="panel board-actions">
+<h2>Operazioni rapide</h2>
+<div class="form-actions">
+<a class="button" asp-controller="Activities" asp-action="New">+ Attività</a>
+<a class="button secondary" href="~/azienda/clienti/nuovo">+ Cliente</a>
+<a class="button secondary" asp-controller="Projects" asp-action="New">+ Progetto</a>
+<a class="button secondary" asp-controller="Agenda" asp-action="New" asp-route-areaKey="azienda">+ Evento</a>
+@if(admin){<a class="button secondary" asp-controller="Recurring" asp-action="Index">Registra canone</a>}
+</div>
+@if(Model.Options.Count>0){
+<form method="get" class="board-fast" asp-controller="Workspace" asp-action="Quick" asp-route-areaKey="azienda">
+<select name="client" aria-label="Cliente per operazione rapida" required>
+<option value="">Scegli un cliente…</option>
+@foreach(var c in Model.Options){<option value="@c.Id">@c.Title</option>}
+</select>
+<button class="small-action" name="kind" value="memo">+ Promemoria</button>
+@if(admin){
+<button class="small-action" name="kind" value="payment">+ Incasso</button>
+<button class="small-action" name="kind" value="advance">+ Acconto</button>
+}
+</form>}
+</section>
+<div class="board-lists">
+@foreach(var group in Model.Groups){
+    <section class="panel">
+    <div class="section-header"><h2>@group.Heading</h2>
+    @if(group.Heading.StartsWith("Progetti")){<a asp-controller="Projects" asp-action="Index">Progetti</a>}
+    else if(group.Heading=="Prossimi impegni"){<a asp-controller="Agenda" asp-action="Index" asp-route-areaKey="azienda">Agenda</a>}
+    else{<a asp-controller="Activities" asp-action="Index" asp-route-period="@(group.Heading=="Attività scadute"?"scadute":group.Recent?"tutte":"aperte")">Attività</a>}
+    </div>
+    @if(group.Heading.StartsWith("Progetti")){<p class="board-help">Prima scadenza aperta del lavoro o prossima consegna in agenda.</p>}
+    @if(group.Rows.Count==0){<p class="muted">@group.Empty</p>}
+    @foreach(var line in group.Rows){
+        var late=ActivityRules.Deadline(line.Due,line.At,"Da fare",Model.Local)=="scadute";
+        var created=TimeZoneInfo.ConvertTime(line.Created,zone);
+        var dateText=line.Due==today?"Oggi":line.Due==today.AddDays(1)?"Domani":line.Due?.ToString("dd MMM yyyy");
+        <a class="board-line" href="@LinkFor(line)">
+            <span><strong>@line.Title</strong>
+            @if(!string.IsNullOrWhiteSpace(line.Context)){<small>@line.Context</small>}
+            @if(line.Done){<small>Completata</small>}</span>
+            @if(group.Recent){<span class="board-when">@created.ToString("dd MMM · HH:mm")</span>}
+            else{<span class="board-when @(late && line.Target!="Agenda"?"negative":line.Due==today?"now":"")">@dateText @(line.At?.ToString("HH:mm"))</span>}
+        </a>
+    }
+    </section>
+}
+</div>

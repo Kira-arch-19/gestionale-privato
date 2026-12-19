@@ -1,0 +1,111 @@
+@model CalendarPage
+@{
+    var m=Model;
+    var personal=m.Area=="personale";
+    ViewData["Title"]=personal?"Agenda personale":"Agenda aziendale";
+    var modes=new[]{("mese","Mese"),("settimana","Settimana"),("giorno","Giorno"),("elenco","Elenco")};
+    string Iso(DateOnly d)=>d.ToString("yyyy-MM-dd");
+    string? Go(DateOnly date,string mode)=>Url.Action("Index","Agenda",new{areaKey=m.Area,day=Iso(date),view=mode,q=m.Query,filter=m.Filter,done=m.ShowDone});
+    string? Add(DateOnly date)=>Url.Action("New","Agenda",new{areaKey=m.Area,day=Iso(date),view=m.Mode});
+    string? Open(CalendarLine x)=>x.Source switch {
+        "attivita"=>Url.Action("Edit","Activities",new{id=x.Id}),
+        "risparmi"=>Url.Action("List","Workspace",new{areaKey="personale",module="risparmi",month=x.Start.ToString("yyyy-MM")}),
+        "promemoria"=>Url.Action("Edit","Workspace",new{areaKey="personale",module="promemoria",id=x.Id}),
+        _=>Url.Action("Edit","Agenda",new{areaKey=m.Area,id=x.Id,view=m.Mode})};
+    string Color(CalendarLine x)=>x.Source=="risparmi"?"saving":x.Closed?"closed":x.Source!="agenda"?"task":x.Type switch {
+        "Ferie" or "Giorno libero"=>"free","Riunione" or "Visita"=>"meeting","Consegna"=>"delivery",_=>"event"};
+    DateOnly Move(int n)=>m.Mode switch {"giorno"=>m.Day.AddDays(n),"settimana"=>m.Day.AddDays(7*n),_=>m.Day.AddMonths(n)};
+    var heading=m.Mode switch {"giorno"=>m.Day.ToString("dddd d MMMM yyyy"),"settimana"=>m.Start.ToString("d MMM yyyy")+" – "+m.End.ToString("d MMM yyyy"),_=>m.Day.ToString("MMMM yyyy")};
+    var first=m.Start;
+    var count=m.End.DayNumber-first.DayNumber+1;
+    var inMonth=m.Items.Where(x=>x.Start<=new DateOnly(m.Day.Year,m.Day.Month,1).AddMonths(1).AddDays(-1) && (x.End??x.Start)>=new DateOnly(m.Day.Year,m.Day.Month,1)).ToList();
+}
+<header class="page-header">
+    <div><p class="eyebrow">@(personal?"Area personale":"Area aziendale")</p><h1>@ViewData["Title"]</h1></div>
+    <div class="wallet-bar"><a class="button" href="@Add(m.Day)">+ Evento</a>
+    @if(personal){<a class="button secondary" asp-controller="Workspace" asp-action="Create" asp-route-areaKey="personale" asp-route-module="promemoria" asp-route-day="@Iso(m.Day)">+ Promemoria</a>}</div>
+</header>
+<section class="panel planner">
+    <div class="plan-bar">
+        <div class="plan-period">
+            <a class="small-action" href="@Go(Move(-1),m.Mode)" aria-label="Periodo precedente">←</a>
+            <a class="small-action" href="@Go(m.Today,m.Mode)">Oggi</a>
+            <a class="small-action" href="@Go(Move(1),m.Mode)" aria-label="Periodo successivo">→</a>
+            <h2>@heading</h2>
+        </div>
+        <nav class="plan-modes" aria-label="Vista dell’agenda">
+        @foreach(var pair in modes){<a class="@(m.Mode==pair.Item1?"chosen":"")" href="@Go(m.Day,pair.Item1)">@pair.Item2</a>}
+        </nav>
+    </div>
+    <form method="get" class="plan-filter">
+        <input type="hidden" name="view" value="@m.Mode" />
+        <input type="date" name="day" value="@Iso(m.Day)" min="1900-01-01" max="2199-12-31" aria-label="Vai alla data" />
+        <input type="search" name="q" value="@m.Query" placeholder="Cerca nel periodo…" aria-label="Cerca nel periodo" />
+        <select name="filter" aria-label="Tipo di voce">
+            <option value="">Tutte le categorie</option>
+            @foreach(var type in m.Categories){<option value="@type" selected="@(m.Filter==type)">@type</option>}
+        </select>
+        <label><input type="checkbox" name="done" value="true" checked="@m.ShowDone" /> Includi completati</label>
+        <button class="button secondary">Applica</button>
+        <a asp-action="Index" asp-route-areaKey="@m.Area" asp-route-view="@m.Mode" asp-route-day="@Iso(m.Day)">Azzera</a>
+    </form>
+    @if(m.Mode=="mese"){
+        <div class="plan-month">
+        @foreach(var weekday in new[]{"Lun","Mar","Mer","Gio","Ven","Sab","Dom"}){<div class="plan-weekday">@weekday</div>}
+        @for(var i=0;i<count;i++){
+            var d=first.AddDays(i);
+            var events=m.On(d);
+            <div class="plan-day @(d.Month!=m.Day.Month?"outside":"") @(d==m.Today?"today":"") @(d==m.Day?"picked":"")">
+                <div class="plan-day-top">
+                    <a class="plan-number" aria-label="@d.ToString("D")" href="@Go(d,"giorno")">@d.Day</a>
+                    <a class="plan-add" aria-label="Nuovo evento il @d.ToString("d")" href="@Add(d)">+</a>
+                </div>
+                @foreach(var x in events.Take(3)){
+                    <a class="plan-pill @Color(x)" href="@Open(x)" title="@x.Clock(d) · @x.Title · @x.Type">
+                        @if(x.From!=null){<b>@x.Clock(d)</b>} @x.Title
+                    </a>
+                }
+                @if(events.Count>3){<a class="plan-more" href="@Go(d,"giorno")">+ @(events.Count-3) altri</a>}
+                @if(events.Count>0){<a class="plan-count" href="@Go(d,"giorno")">@events.Count</a>}
+            </div>
+        }
+        </div>
+        @if(personal){
+            <div class="mobile-dates">
+            @foreach(var entry in inMonth.OrderBy(e=>e.Start)){
+                <a class="day-link" href="@Open(entry)"><span>@entry.Start.ToString("dd MMM")<small>@entry.Clock(entry.Start)</small></span><strong>@entry.Title<small>@entry.Type</small></strong></a>
+            }
+            </div>
+        }
+        @if(inMonth.Count==0){<p class="muted">Nessun impegno in questo mese con i filtri selezionati.</p>}
+        <p class="plan-tip">Seleziona il giorno per vedere tutti gli impegni o usa + per creare un evento.</p>
+    }
+    else {
+        var days=m.Mode=="elenco"?m.Items.Select(x=>x.Start<m.Start?m.Start:x.Start).Distinct().OrderBy(x=>x).ToList():Enumerable.Range(0,count).Select(i=>first.AddDays(i)).ToList();
+        @if(days.Count==0){<p class="empty">Nessun impegno nel periodo selezionato.</p>}
+        @foreach(var d in days){
+            var rows=m.Mode=="elenco"?m.Items.Where(x=>(x.Start<m.Start?m.Start:x.Start)==d).ToList():m.On(d);
+            <section class="plan-list">
+                <div class="plan-bar">
+                    <h3><a href="@Go(d,"giorno")">@d.ToString("dddd d MMMM")</a> @if(d==m.Today){<span class="status">Oggi</span>}</h3>
+                    <a href="@Add(d)">+ Evento</a>
+                    @if(personal){<a asp-controller="Workspace" asp-action="Create" asp-route-areaKey="personale" asp-route-module="promemoria" asp-route-day="@Iso(d)">+ Promemoria</a>}
+                </div>
+                @if(rows.Count==0){<span class="muted">Nessun impegno</span>}
+                @foreach(var x in rows){
+                    <article class="plan-line @Color(x)">
+                        <div><strong>@x.Clock(d)</strong>
+                        @if(x.End.HasValue && x.End>x.Start){<div class="plan-meta">@x.Start.ToString("dd/MM/yy") – @x.End.Value.ToString("dd/MM/yy") @(x.Until?.ToString("HH:mm"))</div>}</div>
+                        <div><span class="plan-meta">@x.Type @if(x.Closed){<span> · Completato</span>}else if(x.Priority!=null){<span> · Priorità @x.Priority</span>}</span>
+                        <h3><a href="@Open(x)">@x.Title</a></h3>
+                        @if(x.Client!=null || x.Project!=null){<div>@(string.Join(" · ",new[]{x.Client,x.Project}.Where(t=>!string.IsNullOrWhiteSpace(t))))</div>}
+                        @if(x.Place!=null){<div>@x.Place</div>}
+                        @if(x.Notes!=null){<details><summary>Note</summary><p class="project-note">@x.Notes</p></details>}</div>
+                        <div class="employee-actions"><a class="small-action" href="@Open(x)">@(x.Source=="agenda"?"Modifica":"Apri")</a>
+                        @if(x.Source=="agenda"){<a class="small-action danger-link" asp-action="ConfirmDelete" asp-route-areaKey="@m.Area" asp-route-id="@x.Id">Elimina</a>}</div>
+                    </article>
+                }
+            </section>
+        }
+    }
+</section>

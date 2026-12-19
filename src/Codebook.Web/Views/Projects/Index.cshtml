@@ -1,0 +1,28 @@
+@model IReadOnlyList<ProjectRow>
+@{
+    ViewData["Title"]="Progetti";
+    var state=ViewData["State"] as string;
+    var admin=User.IsInRole(Roles.Owner);
+}
+<header class="page-header"><div><p class="eyebrow">Area aziendale</p><h1>Progetti e lavori</h1></div><a class="button" asp-action="New">+ Nuovo progetto</a></header>
+<section class="panel">
+<form method="get" class="search">
+<input name="q" value="@ViewData["Q"]" type="search" aria-label="Cerca" placeholder="Progetto, cliente o tipologia…" />
+<select name="stato" aria-label="Stato" style="width:auto"><option value="">Tutti gli stati</option>
+@foreach(var s in ProjectInput.States){<option selected="@(state==s)" value="@s">@s</option>}
+</select><button class="button secondary">Cerca</button><a asp-action="Index">Azzera</a></form>
+@if(Model.Count==0){<p class="empty">Nessun progetto trovato.</p>}
+else {
+<div class="table-wrap"><table><thead><tr><th>Progetto e cliente</th><th>Tipologia</th><th>Priorità</th><th>Avanzamento</th>
+@if(admin){<th>Incassato</th><th>Residuo</th>}<th></th></tr></thead><tbody>
+@foreach(var row in Model){
+    var job=row.Job;
+    var pct=ProjectMetrics.Percent(job);
+    <tr><td><a asp-action="Details" asp-route-id="@job.Id"><strong>@job.Title</strong></a><div class="item-note">@(row.Client??"Senza cliente")</div></td>
+    <td>@(job.Category??"Altro")</td><td><span class="status @(job.Priority=="Urgente"?"state-pending":"")">@(job.Priority??"Normale")</span></td>
+    <td>@job.Status · @(pct)%<progress value="@pct" max="100" aria-label="Avanzamento"></progress></td>
+    @if(admin){<td>@row.Balance.Paid.ToString("C")</td><td>@(row.Balance.Remaining?.ToString("C")??"—")</td>}
+    <td><a asp-action="Details" asp-route-id="@job.Id">Apri</a></td></tr>
+}
+</tbody></table></div>}
+</section>

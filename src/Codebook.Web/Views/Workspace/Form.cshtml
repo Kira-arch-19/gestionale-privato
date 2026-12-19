@@ -1,0 +1,68 @@
+@model EntryForm
+@inject Codebook.Infrastructure.CodebookDbContext BudgetDb
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@{
+    var m = Model.Module;
+    var action = Model.Id.HasValue ? "Edit" : "Create";
+    var diary=m.Slug=="idee";
+    var memo=m.Slug=="promemoria";
+    var cash=m.Slug=="movimenti";
+    ViewData["Title"] = diary?(Model.Id.HasValue?"Modifica pagina":"Nuova pagina"):memo?(Model.Id.HasValue?"Modifica promemoria":"Nuovo promemoria"):cash ? (Model.Id.HasValue?"Modifica movimento":"Nuovo movimento") : Model.Id.HasValue ? "Modifica" : "Nuovo elemento";
+}
+<header class="page-header"><div><p class="eyebrow"><a asp-action="List" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug">@m.Name</a></p><h1>@ViewData["Title"]</h1></div></header>
+<div class="panel form-panel">
+    <form asp-action="@action" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug" asp-route-id="@Model.Id" method="post">
+        <div asp-validation-summary="All" class="validation"></div>
+        <div class="field"><label asp-for="Draft.Title">@(m.Slug == "clienti" ? "Nome o ragione sociale" : cash ? "Causale" : "Titolo")</label><input asp-for="Draft.Title" required maxlength="150" /><span asp-validation-for="Draft.Title"></span></div>
+        @if (m.Slug == "clienti")
+        {
+            <div class="client-fields">
+                <div class="field"><label asp-for="Draft.ContactName">Referente</label><input asp-for="Draft.ContactName" maxlength="120" /><span asp-validation-for="Draft.ContactName"></span></div>
+                <div class="field"><label asp-for="Draft.ContactEmail">Email</label><input asp-for="Draft.ContactEmail" maxlength="254" /><span asp-validation-for="Draft.ContactEmail"></span></div>
+                <div class="field"><label asp-for="Draft.ContactPhone">Telefono</label><input asp-for="Draft.ContactPhone" maxlength="40" /><span asp-validation-for="Draft.ContactPhone"></span></div>
+                <div class="field"><label asp-for="Draft.Address">Indirizzo completo</label><input asp-for="Draft.Address" maxlength="250" /><span asp-validation-for="Draft.Address"></span></div>
+                <div class="field"><label asp-for="Draft.VatNumber">Partita IVA</label><input asp-for="Draft.VatNumber" maxlength="30" /><span asp-validation-for="Draft.VatNumber"></span></div>
+                <div class="field"><label asp-for="Draft.TaxCode">Codice fiscale</label><input asp-for="Draft.TaxCode" maxlength="30" /><span asp-validation-for="Draft.TaxCode"></span></div>
+                <div class="field"><label asp-for="Draft.Pec">PEC</label><input asp-for="Draft.Pec" maxlength="254" /><span asp-validation-for="Draft.Pec"></span></div>
+                <div class="field"><label asp-for="Draft.Sdi">Codice destinatario</label><input asp-for="Draft.Sdi" maxlength="16" /><span asp-validation-for="Draft.Sdi"></span></div>
+            </div>
+        }
+        @if (m.Statuses is not null)
+        {
+            <div class="field"><label asp-for="Draft.Status">@(diary?"Tipo di pagina":memo?"Stato":cash?"Tipo di movimento":"Stato / tipo")</label><select asp-for="Draft.Status" required>
+                @foreach (var status in m.Statuses) { <option value="@status">@status</option> }
+            </select><span asp-validation-for="Draft.Status"></span></div>
+        }
+        @if(cash){
+            var owner=Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var options=await BudgetDb.PersonalEntries.AsNoTracking().Where(e=>e.OwnerId==owner && (e.Module=="ripartizione" || e.Module=="budget")).Select(e=>e.Title).Distinct().OrderBy(x=>x).ToListAsync();
+            <div class="field"><label asp-for="Draft.ExpenseCategory">Categoria budget (solo uscite)</label>
+            <input asp-for="Draft.ExpenseCategory" list="expense-options" maxlength="150" placeholder="Scegli o scrivi una categoria"/>
+            <datalist id="expense-options">@foreach(var name in options){<option value="@name"></option>}</datalist>
+            <span asp-validation-for="Draft.ExpenseCategory"></span></div>
+        }
+        @if (m.DateLabel is not null)
+        {
+            <div class="field"><label asp-for="Draft.Date">@m.DateLabel</label><input asp-for="Draft.Date" type="date" asp-format="{0:yyyy-MM-dd}" /><span asp-validation-for="Draft.Date"></span></div>
+        }
+        @if (m.HasEndDate)
+        {
+            <div class="field"><label asp-for="Draft.EndDate">Data fine (opzionale)</label><input asp-for="Draft.EndDate" type="date" asp-format="{0:yyyy-MM-dd}" /><span asp-validation-for="Draft.EndDate"></span></div>
+        }
+        @if (m.HasTime)
+        {
+            <div class="field"><label asp-for="Draft.Time">Ora (opzionale)</label><input asp-for="Draft.Time" type="time" asp-format="{0:HH:mm}" /></div>
+        }
+        @if (m.AmountLabel is not null)
+        {
+            <div class="field"><label asp-for="Draft.Amount">@m.AmountLabel</label><input asp-for="Draft.Amount" type="text" inputmode="decimal" placeholder="0,00" /><span asp-validation-for="Draft.Amount"></span></div>
+        }
+        @if (m.ProgressLabel is not null)
+        {
+            <div class="field"><label asp-for="Draft.Progress">@m.ProgressLabel</label><input asp-for="Draft.Progress" type="text" inputmode="decimal" placeholder="0,00" /><span asp-validation-for="Draft.Progress"></span></div>
+        }
+        <div class="field"><label asp-for="Draft.Notes">@(diary?"Diario":memo?"Dettagli e luogo":cash?"Nota (facoltativa)":"Note")</label><textarea asp-for="Draft.Notes" rows="@(diary?12:4)" placeholder="@(diary?"Cosa è successo? Quale decisione hai preso? Qual è il prossimo passo?":"")" maxlength="2000"></textarea><span asp-validation-for="Draft.Notes"></span></div>
+        <div class="form-actions"><button type="submit" class="button">@(diary?"Salva pagina":memo?"Salva promemoria":cash?"Salva movimento":"Salva")</button><a class="button secondary" asp-action="List" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug">Annulla</a></div>
+    </form>
+</div>

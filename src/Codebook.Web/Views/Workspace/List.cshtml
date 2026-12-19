@@ -1,0 +1,119 @@
+@model ModulePage
+@{
+    var m = Model.Module;
+    ViewData["Title"] = m.Name;
+}
+<header class="page-header">
+    <div><p class="eyebrow">@(m.Workspace == Workspace.Personal ? "Area personale" : "Area aziendale")</p><h1>@m.Name</h1><p class="subtitle">@m.Description</p></div>
+    <a class="button" asp-action="Create" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug">@(m.Slug == "clienti" ? "+ Nuovo cliente" : "+ Nuovo elemento")</a>
+</header>
+@if (Model.EntryTotal is decimal incoming && Model.ExitTotal is decimal outgoing)
+{
+    <section class="summary-grid">
+        <article class="metric"><span>Entrate totali</span><strong>@incoming.ToString("C")</strong></article>
+        <article class="metric"><span>Uscite totali</span><strong>@outgoing.ToString("C")</strong></article>
+        <article class="metric primary"><span>Saldo registrato</span><strong>@((incoming-outgoing).ToString("C"))</strong></article>
+    </section>
+}
+@if (Model.CalendarMonth is DateOnly month)
+{
+    var offset = ((int)month.DayOfWeek + 6) % 7;
+    var start = month.AddDays(-offset);
+    var weeks = (offset + DateTime.DaysInMonth(month.Year,month.Month) + 6) / 7;
+    <section class="panel calendar-panel">
+        <div class="section-header">
+            <h2>@month.ToString("MMMM yyyy")</h2>
+            <div class="calendar-controls">
+                <a class="button secondary" asp-action="List" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug" asp-route-q="@Model.Search" asp-route-month="@month.AddMonths(-1).ToString("yyyy-MM")" aria-label="Mese precedente">←</a>
+                <a class="button secondary" asp-action="List" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug" asp-route-q="@Model.Search" asp-route-month="@month.AddMonths(1).ToString("yyyy-MM")" aria-label="Mese successivo">→</a>
+            </div>
+        </div>
+        <div class="calendar-scroll">
+            <div class="calendar-grid">
+                @foreach (var dayLabel in new[] {"Lun","Mar","Mer","Gio","Ven","Sab","Dom"}) {
+                    <strong class="calendar-weekday">@dayLabel</strong>
+                }
+                @for (int i = 0; i < weeks * 7; i++)
+                {
+                    var day = start.AddDays(i);
+                    var events = Model.Rows.Where(x => x.Date is DateOnly d && d <= day && (x.EndDate ?? d) >= day).OrderBy(x => x.Time).ToList();
+                    <div class="calendar-day @(day.Month != month.Month ? "other-month" : "")">
+                        <span class="day-number">@day.Day</span>
+                        @foreach (var ev in events)
+                        {
+                            <a class="calendar-event" asp-action="Edit" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug" asp-route-id="@ev.Id"><span>@(ev.Time?.ToString("HH:mm"))</span> @ev.Title</a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+<div class="panel">
+    <form method="get" class="search">
+        <label class="sr-only" for="q">Cerca</label>
+        @if (Model.CalendarMonth is DateOnly selectedMonth) { <input type="hidden" name="month" value="@selectedMonth.ToString("yyyy-MM")" /> }
+        <input id="q" name="q" value="@Model.Search" placeholder="@(m.Slug == "clienti" ? "Nome, email, telefono o dati fiscali" : "Cerca per titolo o note...")" />
+        <button class="button secondary" type="submit">Cerca</button>
+        @if (!string.IsNullOrWhiteSpace(Model.Search)) { <a asp-action="List" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug">Rimuovi filtro</a> }
+    </form>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty"><h2>Nessun elemento</h2><p>@(string.IsNullOrWhiteSpace(Model.Search) ? "Aggiungi il primo elemento per iniziare." : "Nessun risultato corrisponde alla ricerca.")</p></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th>@(m.Slug == "clienti" ? "Cliente" : "Titolo")</th>
+                @if (m.Slug == "clienti") { <th>Contatti</th><th>Dati fiscali</th> }
+                @if (m.Statuses is not null) { <th>Stato / tipo</th> }
+                @if (m.DateLabel is not null) { <th>@m.DateLabel</th> }
+                @if (m.HasEndDate) { <th>Fine</th> }
+                @if (m.AmountLabel is not null) { <th>@m.AmountLabel</th> }
+                @if (m.ProgressLabel is not null) { <th>@m.ProgressLabel</th> }
+                <th>Azioni</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Rows)
+            {
+                <tr>
+                    <td><strong>@item.Title</strong>@if (!string.IsNullOrWhiteSpace(item.Notes)) { <div class="item-note">@item.Notes</div> }</td>
+                    @if (m.Slug == "clienti")
+                    {
+                        <td><div class="client-contact">
+                            <strong>@item.ContactName</strong>
+                            @if (item.ContactEmail is not null) { <a href="mailto:@item.ContactEmail">@item.ContactEmail</a> }
+                            @if (item.ContactPhone is not null) { <a href="tel:@item.ContactPhone">@item.ContactPhone</a> }
+                            <small>@item.Address</small>
+                        </div></td>
+                        <td><div class="client-contact">
+                            @if (item.VatNumber is not null) { <span>P. IVA @item.VatNumber</span> }
+                            @if (item.TaxCode is not null) { <span>CF @item.TaxCode</span> }
+                            @if (item.Pec is not null) { <span>PEC @item.Pec</span> }
+                            @if (item.Sdi is not null) { <span>SDI @item.Sdi</span> }
+                        </div></td>
+                    }
+                    @if (m.Statuses is not null) { <td><span class="status">@item.Status</span></td> }
+                    @if (m.DateLabel is not null) { <td>@(item.Date?.ToString("dd/MM/yyyy")) @(item.Time?.ToString("HH:mm"))</td> }
+                    @if (m.HasEndDate) { <td>@(item.EndDate?.ToString("dd/MM/yyyy"))</td> }
+                    @if (m.AmountLabel is not null) { <td>@(item.Amount?.ToString("C"))</td> }
+                    @if (m.ProgressLabel is not null) { <td>@(item.Progress?.ToString("C"))
+                @if (item.Amount is decimal target && target > 0) {
+                    var percent = Math.Clamp((item.Progress ?? 0) / target * 100,0,100);
+                    <progress value="@percent.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="100" aria-label="Avanzamento risparmio"></progress>
+                }
+                </td> }
+                    <td class="actions">
+                        @if(m.Slug=="progetti" && item.Status=="Completato" && User.IsInRole(Roles.Owner)){
+                            <a asp-controller="Customers" asp-action="Collect" asp-route-jobId="@item.Id">Incassi</a>
+                        }
+                        <a asp-action="Edit" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug" asp-route-id="@item.Id">Modifica</a>
+                        <a class="danger-link" asp-action="ConfirmDelete" asp-route-areaKey="@Model.Area" asp-route-module="@m.Slug" asp-route-id="@item.Id">Elimina</a>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>

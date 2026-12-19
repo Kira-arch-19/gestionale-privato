@@ -1,0 +1,13 @@
+@model EmployeeEditInput
+@{
+    ViewData["Title"] = "Modifica dipendente";
+    var id = ViewContext.RouteData.Values["id"];
+}
+<header class="page-header"><div><p class="eyebrow"><a asp-action="Index">Dipendenti</a></p><h1>Modifica dipendente</h1><p class="subtitle">@ViewData["EmployeeEmail"]</p></div></header>
+<div class="panel form-panel">
+    <form asp-action="Edit" asp-route-id="@id" method="post">
+        <div asp-validation-summary="All" class="validation"></div>
+        <div class="field"><label asp-for="DisplayName">Nome e cognome</label><input asp-for="DisplayName" maxlength="120" required /><span asp-validation-for="DisplayName"></span></div>
+        <div class="form-actions"><button class="button" type="submit">Salva</button><a asp-action="Index" class="button secondary">Annulla</a></div>
+    </form>
+</div>

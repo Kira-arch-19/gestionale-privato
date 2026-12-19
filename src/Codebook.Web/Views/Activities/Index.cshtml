@@ -1,0 +1,65 @@
+@model ActivityPage
+@{
+    ViewData["Title"]="Attività";
+    var f=Model.Filter;
+    var tabs=new (string Key,string Name)[]{("aperte","Aperte"),("fare","Da fare"),("corso","In corso"),("scadute","Scadute"),("oggi","Oggi"),("future","In programma"),("senza","Senza scadenza"),("chiuse","Completate"),("tutte","Tutte")};
+    var selected=tabs.Any(x=>x.Key==f.Period)?f.Period:"aperte";
+    bool Matches(ActivityRow r,string? tab)=> ActivityRules.Matches(r.State,r.Bucket,tab);
+    var visible=Model.Rows.Where(x=>Matches(x,selected)).ToList();
+    var back=Context.Request.PathBase.ToString()+Context.Request.Path.ToString()+Context.Request.QueryString.ToString();
+}
+<header class="page-header"><div><p class="eyebrow">Area aziendale</p><h1>Attività</h1></div>
+<a class="button" asp-action="New" asp-route-project="@f.Project" asp-route-client="@f.Client">+ Nuova attività</a></header>
+<nav class="activity-tabs" aria-label="Scadenze">
+@foreach(var tab in tabs){
+    <a class="@(selected==tab.Key?"chosen":"")" asp-action="Index" asp-route-period="@tab.Key" asp-route-q="@f.Q" asp-route-priority="@f.Priority" asp-route-client="@f.Client" asp-route-project="@f.Project" asp-route-status="@f.Status">
+    @tab.Name <strong>@Model.Rows.Count(x=>Matches(x,tab.Key))</strong></a>
+}
+</nav>
+<section class="panel activity-panel">
+<form method="get" class="activity-filter">
+    <input type="hidden" name="period" value="@selected" />
+    <input type="search" name="q" value="@f.Q" aria-label="Cerca attività" placeholder="Titolo, note, cliente…" />
+    <select name="priority" aria-label="Priorità"><option value="">Tutte le priorità</option>
+    @foreach(var s in ProjectInput.Levels){<option value="@s" selected="@(s==f.Priority)">@s</option>}</select>
+    <select name="client" aria-label="Cliente"><option value="">Tutti i clienti</option>
+    @foreach(var c in Model.Clients){<option value="@c.Id" selected="@(c.Id==f.Client)">@c.Title</option>}</select>
+    <select name="project" aria-label="Progetto"><option value="">Tutti i progetti</option>
+    @foreach(var j in Model.Projects){<option value="@j.Id" selected="@(j.Id==f.Project)">@j.Title</option>}</select>
+    <button class="button secondary">Filtra</button><a asp-action="Index">Azzera</a>
+</form>
+@if(visible.Count==0){
+    <div class="empty"><h2>Nessuna attività in questa vista</h2><p><a asp-action="Index" asp-route-period="tutte">Mostra tutte le attività</a></p></div>
+}
+@foreach(var r in visible){
+    <article class="activity-line">
+        <div class="activity-copy">
+            <div class="activity-tags">
+                <span class="status @(r.State=="Completato"?"state-active":"")">@(r.State=="Completato"?"Completata":r.State)</span>
+                <span class="status @(r.Priority=="Urgente"||r.Priority=="Alta"?"state-pending":"state-inactive")">@r.Priority</span>
+                @if(r.Bucket=="scadute"){<strong class="danger-link">Scaduta</strong>}
+                @if(r.Bucket=="oggi"){<strong>Oggi</strong>}
+                <span>@(r.Due?.ToString("dd/MM/yyyy")??"Senza scadenza") @(r.At?.ToString("HH:mm"))</span>
+            </div>
+            @if(r.Parent!=null){<small>Sottoattività di @r.Parent</small>}
+            <h3><a asp-action="Edit" asp-route-id="@r.Id">@r.Title</a></h3>
+            <div class="activity-tags">
+            @if(r.ClientId!=null){<a asp-controller="Customers" asp-action="Details" asp-route-id="@r.ClientId">@r.Client</a>}
+            @if(r.ProjectId!=null){<a asp-controller="Projects" asp-action="Details" asp-route-id="@r.ProjectId">Progetto · @r.Project</a>}
+            </div>
+            @if(!string.IsNullOrWhiteSpace(r.Notes)){<details><summary>Note</summary><p class="project-note">@r.Notes</p></details>}
+        </div>
+        <div class="activity-buttons">
+            <form method="post" asp-action="SetState" asp-route-id="@r.Id">
+                <input type="hidden" name="back" value="@back" />
+                @if(r.State=="Da fare"){<button class="small-action" name="state" value="In corso">Inizia</button>}
+                @if(r.State=="Completato"){<button class="small-action" name="state" value="Da fare">Riapri</button>}
+                else {<button class="small-action finish" name="state" value="Completato">Completa</button>}
+            </form>
+            @if(r.ProjectId!=null && r.Parent==null){<a class="small-action" asp-action="New" asp-route-project="@r.ProjectId" asp-route-parent="@r.Id">+ Sottoattività</a>}
+            <a class="small-action" asp-action="Edit" asp-route-id="@r.Id">Modifica</a>
+            <a class="small-action danger-link" asp-action="ConfirmDelete" asp-route-id="@r.Id">Elimina</a>
+        </div>
+    </article>
+}
+</section>

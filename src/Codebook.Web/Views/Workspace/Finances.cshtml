@@ -1,0 +1,56 @@
+@model PersonalLedger
+@{
+    ViewData["Title"]="Finanze personali";
+
+    var month=Model.Month.ToString("yyyy-MM");
+    var label=Model.Month.ToString("MMMM yyyy");
+    var net=Model.Income-Model.Expenses;
+    string? PageFor(DateOnly date)=>Url.Action("List","Workspace",new{areaKey="personale",module="movimenti",month=date.ToString("yyyy-MM"),q=Model.Search});
+}
+<header class="page-header">
+<div><p class="eyebrow">Area personale</p><h1>Finanze personali</h1></div>
+<div class="form-actions">
+<a class="button" asp-action="Create" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-tipo="Entrata">+ Entrata</a>
+<a class="button secondary" asp-action="Create" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-tipo="Uscita">− Uscita</a>
+</div></header>
+<section class="summary-grid wallet">
+<article class="metric primary"><span>Disponibilità residua</span><strong>@Model.Balance.ToString("C")</strong><small>Totale fino al @Model.Today.ToString("dd/MM/yyyy")</small></article>
+<article class="metric"><span>Entrate</span><strong class="credit">@Model.Income.ToString("C")</strong><small>@label</small></article>
+<article class="metric"><span>Uscite</span><strong class="debit">@Model.Expenses.ToString("C")</strong><small>@label</small></article>
+<article class="metric"><span>Saldo del mese</span><strong class="@(net<0?"debit":"")">@net.ToString("C")</strong><small>Entrate meno uscite · @label</small></article>
+</section>
+<div class="panel wallet-bar section">
+<a asp-action="List" asp-route-areaKey="personale" asp-route-module="budget" asp-route-month="@month">Budget per categoria →</a>
+<span>Risparmio del mese · <strong>@net.ToString("C")</strong></span>
+<a asp-action="List" asp-route-areaKey="personale" asp-route-module="risparmi" asp-route-month="@month">Simula risparmi →</a></div>
+<section class="panel wallet">
+<div class="wallet-bar">
+<div class="wallet-bar">
+@if(Model.Month.Year>1 || Model.Month.Month>1){<a class="small-action" href="@PageFor(Model.Month.AddMonths(-1))" aria-label="Mese precedente">←</a>}
+<h2>@label</h2>
+@if(Model.Month.Year<9999 || Model.Month.Month<12){<a class="small-action" href="@PageFor(Model.Month.AddMonths(1))" aria-label="Mese successivo">→</a>}
+</div>
+<form method="get" class="wallet-bar">
+<input type="month" name="month" aria-label="Mese" value="@month" required/>
+<input type="search" name="q" aria-label="Cerca causale o nota" value="@Model.Search" placeholder="Causale o nota"/>
+<button class="button secondary">Mostra</button>
+<a asp-action="List" asp-route-areaKey="personale" asp-route-module="movimenti">Mese corrente</a>
+</form>
+</div>
+<p class="subtitle">La ricerca filtra solo lo storico. I movimenti futuri entrano nei totali alla data indicata.</p>
+@if(Model.Lines.Count==0){
+    <p class="empty">@(string.IsNullOrEmpty(Model.Search)?"Nessun movimento in questo mese.":"Nessun movimento corrisponde alla ricerca.")</p>
+}
+@foreach(var line in Model.Lines){
+    var row=line.Row;
+    var incoming=row.Status=="Entrata";
+    <article class="wallet-row">
+    <div><small>@(row.Date?.ToString("dd/MM/yyyy")) · @row.Status @(row.ExpenseCategory)</small><strong>@row.Title</strong>
+    @if(!string.IsNullOrWhiteSpace(row.Notes)){<div class="wallet-note">@row.Notes</div>}</div>
+    <div class="wallet-amount"><strong class="@(incoming?"credit":"debit")">@(incoming?"+":"−")@((row.Amount??0m).ToString("C"))</strong>
+    <small>@(line.Balance.HasValue?"Residuo "+line.Balance.Value.ToString("C"):"Previsto")</small></div>
+    <div class="wallet-bar"><a asp-action="Edit" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-id="@row.Id">Modifica</a>
+    <a class="danger-link" asp-action="ConfirmDelete" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-id="@row.Id">Elimina</a></div>
+    </article>
+}
+</section>

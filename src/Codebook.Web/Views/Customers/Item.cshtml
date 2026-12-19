@@ -1,0 +1,77 @@
+@model ClientItemInput
+@{
+    var id=ViewContext.RouteData.Values["id"];
+    var kind=ViewContext.RouteData.Values["kind"]?.ToString();
+    var actionUrl=Context.Request.PathBase.Add(Context.Request.Path).Value;
+    if(ViewData["PaymentClient"] is Guid clientId)
+    {
+        id=clientId;
+        kind="incassi";
+        actionUrl=Url.Content($"~/azienda/clienti/{clientId}/voci/incassi");
+    }
+    var title=kind switch {"progetti"=>"Lavoro","attivita"=>"Promemoria","canoni"=>"Compenso ricorrente",_=>"Incasso"};
+    if(kind=="incassi" && Model.Status=="Acconto") title="Acconto";
+    ViewData["Title"]=title;
+    var choices=kind switch {
+        "canoni"=>new[]{"Mensile","Trimestrale","Semestrale","Annuale"},
+        "progetti"=>new[]{"Completato","In corso","Da iniziare","In attesa"},
+        "attivita"=>new[]{"Da fare","In corso","Completato"},
+        _=>Array.Empty<string>()};
+}
+<a asp-action="Details" asp-route-id="@id">← Scheda cliente</a><h1>@title</h1>
+<section class="panel form-panel">
+<form method="post" action="@actionUrl">
+@Html.AntiForgeryToken()
+<div asp-validation-summary="All" class="validation"></div>
+@if(kind=="incassi" && ViewData["Jobs"] is List<BusinessEntry> jobs){
+    <input type="hidden" asp-for="PaymentKey" />
+    var balances=(Dictionary<Guid,JobBalance>)ViewData["JobAmounts"]!;
+    <div class="field"><label asp-for="Status">Tipo di pagamento</label>
+    <select asp-for="Status"><option value="Incasso">Incasso</option><option value="Acconto">Acconto</option></select></div>
+    <div class="field"><label asp-for="JobId">Lavoro di riferimento</label>
+    <select asp-for="JobId"><option value="">Nessun lavoro selezionato</option>
+    @foreach(var job in jobs){
+        var b=balances[job.Id];
+        var rest=b.Remaining?.ToString("C") ?? "da definire";
+        <option value="@job.Id" data-complete="@(job.Status=="Completato"?"yes":"no")" data-paid="@b.Paid.ToString("C")" data-rest="@rest">@job.Title · @job.Status · @job.Id.ToString("N").Substring(0,6)</option>
+    }
+    </select></div>
+    <p id="job-summary" class="muted" aria-live="polite"></p>
+    @if(jobs.Count==0){<p class="muted">Per registrare un acconto, crea o collega un lavoro nella scheda cliente.</p>}
+    <script>
+    (() => {
+        const type=document.getElementById('Status'), job=document.getElementById('JobId');
+        function updatePayment(){
+            const advance=type.value==='Acconto';
+            job.required=advance;
+            for(const opt of job.options){
+                opt.disabled=!!opt.value && !advance && opt.dataset.complete!=='yes';
+            }
+            if(job.selectedOptions[0]?.disabled) job.value='';
+            const o=job.selectedOptions[0];
+            document.getElementById('job-summary').textContent=job.value
+                ? 'Altri incassi sul lavoro: '+o.dataset.paid+' · Residuo prima di questo pagamento: '+o.dataset.rest
+                : advance?'Seleziona il lavoro per registrare l’acconto.':'Puoi registrare un incasso indipendente o selezionare un lavoro completato.';
+            document.querySelector('h1').textContent=advance?'Acconto':'Incasso';
+            const btn=document.querySelector('.form-panel .form-actions button');
+            if(btn) btn.textContent=advance?'Salva acconto':'Salva incasso';
+        }
+        type.addEventListener('change',updatePayment);
+        job.addEventListener('change',updatePayment);
+        document.addEventListener('DOMContentLoaded',updatePayment);
+    })();
+    </script>
+}
+<div class="field"><label asp-for="Title">Descrizione</label><input asp-for="Title" /></div>
+@if(choices.Length>0){
+<div class="field"><label asp-for="Status">@(kind=="canoni"?"Periodicità":"Stato")</label><select asp-for="Status">
+@foreach(var choice in choices){<option value="@choice">@choice</option>}
+</select></div>}
+@if(kind!="attivita"){
+<div class="field"><label asp-for="Amount">@(kind=="progetti"?"Valore previsto":kind=="canoni"?"Importo per periodo":"Importo ricevuto") (€)</label><input asp-for="Amount" inputmode="decimal" placeholder="0,00" /></div>}
+<div class="field"><label asp-for="Date">@(kind=="canoni"?"Dal":kind=="attivita"?"Scadenza":"Data")</label><input asp-for="Date" type="date" asp-format="{0:yyyy-MM-dd}" /></div>
+@if(kind=="canoni"){<div class="field"><label asp-for="EndDate">Fino al</label><input asp-for="EndDate" type="date" asp-format="{0:yyyy-MM-dd}" /><small>Lascia le date vuote per un canone sempre attivo.</small></div>}
+@if(kind=="attivita"){<div class="field"><label asp-for="Time">Ora</label><input asp-for="Time" type="time" asp-format="{0:HH:mm}" /></div>}
+<div class="field"><label asp-for="Notes">Note</label><textarea asp-for="Notes" rows="3"></textarea></div>
+<div class="form-actions"><button class="button">@(kind=="incassi"?"Salva incasso":"Salva")</button><a class="button secondary" asp-action="Details" asp-route-id="@id">@(ViewData["Balance"]!=null?"Torna senza registrare":"Annulla")</a></div>
+</form></section>

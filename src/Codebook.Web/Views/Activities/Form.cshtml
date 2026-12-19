@@ -1,0 +1,55 @@
+@model ActivityInput
+@{
+    ViewData["Title"]=ViewContext.RouteData.Values["id"]==null?"Nuova attività":"Modifica attività";
+    var clients=(List<ActivityChoice>)ViewData["Clients"]!;
+    var jobs=(List<ActivityChoice>)ViewData["Projects"]!;
+    var parents=(List<ActivityChoice>)ViewData["Parents"]!;
+}
+<a asp-action="Index">← Attività</a><h1>@ViewData["Title"]</h1>
+<section class="panel form-panel">
+<form method="post" asp-antiforgery="true">
+<div class="validation" asp-validation-summary="All"></div>
+<div class="field"><label asp-for="Title">Attività</label><input asp-for="Title" placeholder="Es. Inviare il preventivo" maxlength="250" /></div>
+<div class="client-fields">
+<div class="field"><label asp-for="Status">Stato</label><select asp-for="Status">
+@foreach(var s in ActivityInput.States){<option value="@s">@(s=="Completato"?"Completata":s)</option>}</select></div>
+<div class="field"><label asp-for="Priority">Priorità</label><select asp-for="Priority">
+@foreach(var s in ProjectInput.Levels){<option value="@s">@s</option>}</select></div>
+<div class="field"><label asp-for="Due">Scadenza facoltativa</label><input asp-for="Due" type="date" asp-format="{0:yyyy-MM-dd}" /></div>
+<div class="field"><label asp-for="At">Ora</label><input asp-for="At" type="time" asp-format="{0:HH:mm}" /></div>
+<div class="field"><label asp-for="ProjectId">Progetto</label><select asp-for="ProjectId"><option value="">Senza progetto</option>
+@foreach(var j in jobs){<option value="@j.Id" data-client="@j.Related">@j.Title</option>}</select></div>
+<div class="field"><label asp-for="ClientId">Cliente</label><select asp-for="ClientId"><option value="">Senza cliente</option>
+@foreach(var c in clients){<option value="@c.Id">@c.Title</option>}</select><small id="clientHelp">Con un progetto, il cliente viene ereditato dal progetto.</small></div>
+</div>
+<div id="parentField"><div class="field"><label asp-for="ParentId">Attività principale del progetto</label>
+<select asp-for="ParentId"><option value="">Nessuna · Attività principale</option>
+@foreach(var p in parents){<option value="@p.Id" data-project="@p.Related">@p.Title</option>}</select></div></div>
+<div class="field"><label asp-for="Notes">Note</label><textarea asp-for="Notes" rows="5"></textarea></div>
+<div class="form-actions"><button class="button">Salva attività</button><a class="button secondary" asp-action="Index">Annulla</a></div>
+</form>
+</section>
+<script>
+(()=>{
+const get=id=>document.getElementById(id);
+const job=get("ProjectId"),client=get("ClientId"),parent=get("ParentId");
+let manual=client.value;
+const initialProject=job.value;
+client.addEventListener("change",()=>{manual=client.value});
+function sync(){
+ const chosen=job.selectedOptions[0];
+ if(!job.value && initialProject && !manual && client.disabled) manual=client.value;
+ client.disabled=Boolean(job.value);
+ client.value=job.value?(chosen.dataset.client||""):manual;
+ get("clientHelp").textContent=job.value?"Il cliente viene ereditato dal progetto.":"Puoi collegare direttamente un cliente.";
+ get("parentField").hidden=!job.value;
+ parent.disabled=!job.value;
+ const prev=parent.value;
+ for(const option of parent.options){
+   option.hidden=option.disabled=Boolean(option.value)&&option.dataset.project!==job.value;
+ }
+ parent.value=Array.from(parent.options).some(o=>!o.disabled&&o.value===prev)?prev:"";
+}
+job.addEventListener("change",sync);sync();
+})();
+</script>

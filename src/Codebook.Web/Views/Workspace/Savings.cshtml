@@ -1,0 +1,96 @@
+@model SavingsPlan
+@{
+    ViewData["Title"]="Risparmi";
+    var m=(DateOnly)ViewData["Month"]!;
+    var years=(int)ViewData["Years"]!;
+    var book=Model.Budget(m);
+    var month=m.ToString("yyyy-MM");
+    var tracking=Model.Result(m);
+    var checks=Enumerable.Range(1,m.Year==Model.Today.Year?Model.Today.Month:12)
+        .Select(i=>Model.Result(new DateOnly(m.Year,i,1))).Reverse().ToList();
+    string? HistoryLink(DateOnly date)=>Url.Action("List",new{areaKey="personale",module="risparmi",month=date.ToString("yyyy-MM"),years});
+    var delta=book.Growth(years);
+    var target=Model.Today.AddYears(years);
+    var points=new[]{1,3,5,10,years}.Where(n=>n<=years).Distinct().OrderBy(n=>n).ToList();
+    var peak=Math.Max(1m,points.Max(n=>Math.Abs(book.Growth(n))));
+}
+<header class="page-header"><div><p class="eyebrow">Area personale</p><h1>Risparmi</h1></div>
+<div class="wallet-bar"><a asp-action="List" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-month="@month">Finanze</a>
+<a class="button secondary" asp-action="List" asp-route-areaKey="personale" asp-route-module="budget" asp-route-month="@month">Budget</a></div></header>
+@if(ViewData["FutureMonth"] is DateOnly futureMonth){
+    var futureCheck=Model.Result(futureMonth);
+    <p class="notice">Scadenza del @SavingsPlan.Last(futureMonth).ToString("dd/MM/yyyy") · @(futureCheck.Target?.ToString("C")). Lo storico arriva al mese corrente.</p>
+}
+<section class="panel section wallet monthly-track">
+<div class="section-header"><h2>Obiettivo mensile · @m.ToString("MMMM yyyy")</h2>
+<a asp-action="List" asp-route-areaKey="personale" asp-route-module="risparmi" asp-route-years="@years">Questo mese</a></div>
+@if(tracking.Target is decimal threshold){
+    <div class="summary-grid">
+    <article class="metric primary"><span>Risparmio netto</span><strong>@tracking.Saved.ToString("C")</strong><small>@tracking.Status</small></article>
+    <article class="metric"><span>Obiettivo</span><strong>@threshold.ToString("C")</strong><small>@(tracking.Percent)% raggiunto</small></article>
+    <article class="metric"><span>@(tracking.Delta<0?"Mancano":"Oltre l’obiettivo")</span><strong>@Math.Abs(tracking.Delta).ToString("C")</strong><small>@(tracking.Open?"Risultato provvisorio":"Mese concluso")</small></article>
+    </div>
+    <progress max="100" value="@tracking.Percent" aria-label="Avanzamento mensile"></progress>
+}else{
+    <p>Quanto vuoi mettere da parte ogni mese? Il confronto usa le entrate meno le uscite registrate in Finanze.</p>
+}
+<form asp-action="SaveMonthlyGoal" asp-route-areaKey="personale" method="post" class="plan-form">
+<input type="hidden" name="years" value="@years"/>
+<label>Mese di partenza<input name="month" type="month" min="1900-01" max="@Model.Current.ToString("yyyy-MM")" value="@month" required/></label>
+<label>Risparmio desiderato (€)<input name="amount" inputmode="decimal" placeholder="650,00" value="@(tracking.Target?.ToString("0.00"))"/></label>
+<label>Durata<select name="mode">
+<option value="series" selected="@(m==Model.Current)">Da questo mese in poi</option>
+<option value="single" selected="@(m!=Model.Current)">Solo questo mese</option>
+<option value="reset">Rimuovi eccezione del mese</option>
+<option value="stop">Sospendi da questo mese</option>
+</select></label><button class="button">Salva obiettivo</button>
+</form>
+<p class="muted">L’importo si ripete fino alla prossima modifica. Le eccezioni valgono per un solo mese. Il risparmio viene ricalcolato quando aggiorni i movimenti.</p>
+</section>
+<section class="panel section monthly-track">
+<div class="section-header"><h2>Verifica mensile · @m.Year</h2>
+<div class="wallet-bar">
+@if(m.Year>1900){<a class="small-action" href="@HistoryLink(new DateOnly(m.Year-1,12,1))">← @(m.Year-1)</a>}
+@if(m.Year<Model.Current.Year){<a class="small-action" href="@HistoryLink(m.Year+1==Model.Current.Year?Model.Current:new DateOnly(m.Year+1,12,1))">@(m.Year+1) →</a>}
+</div></div>
+<p><strong>@checks.Count(x=>x.Met) su @checks.Count(x=>x.Counted)</strong> obiettivi raggiunti nei mesi conclusi con movimenti e obiettivo attivo.</p>
+<div class="table-wrap"><table><thead><tr><th>Mese</th><th>Obiettivo</th><th>Risparmiato</th><th>Differenza</th><th>Esito</th></tr></thead>
+<tbody>
+@foreach(var result in checks){
+    <tr><td><a href="@HistoryLink(result.Month)">@result.Month.ToString("MMMM")</a></td>
+    <td>@(result.Target?.ToString("C")??"—")</td>
+    <td><a asp-action="List" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-month="@result.Month.ToString("yyyy-MM")">@(result.HasData?result.Saved.ToString("C"):"Apri Finanze")</a></td>
+    <td>@result.Difference</td>
+    <td><strong class="@(result.Counted?(result.Met?"hit":"miss"):"")">@result.Status</strong></td></tr>
+}
+</tbody></table></div>
+<p class="muted">Seleziona un mese per modificarlo. Il mese corrente resta provvisorio fino al primo giorno del mese successivo.</p>
+</section>
+<section class="panel"><h2>Previsione a lungo termine</h2>
+<form method="get" class="plan-form">
+<label>Mese di riferimento<input type="month" name="month" min="1900-01" max="@Model.Current.ToString("yyyy-MM")" value="@month" required/></label>
+<label>Tra quanti anni?<input type="number" min="1" max="100" step="1" name="years" value="@years" required/></label>
+<button class="button">Calcola previsione</button></form>
+<div class="summary-grid wallet">
+<article class="metric"><span>Entrate · @m.ToString("MMM yyyy")</span><strong class="credit">@book.Income.ToString("C")</strong><small>Incassate</small></article>
+<article class="metric"><span>Uscite · @m.ToString("MMM yyyy")</span><strong class="debit">@book.Expenses.ToString("C")</strong><small>Pagate</small></article>
+<article class="metric primary"><span>Risparmio del mese</span><strong>@book.Saved.ToString("C")</strong><small>Entrate meno uscite</small></article>
+</div>
+@if(m==Model.Current && Model.Today<SavingsPlan.Last(m)){<p class="muted">Il mese è ancora in corso. Sono inclusi solo i movimenti fino a oggi. Puoi scegliere un mese concluso.</p>}
+@if(book.Saved<0){<p class="over">In questo mese le uscite superano le entrate. A questo ritmo la disponibilità diminuirebbe.</p>}
+<h2>Se continui così fino al @target.ToString("dd MMMM yyyy")</h2>
+<p>@book.Saved.ToString("C") × @(years*12) mesi · nessun interesse o rendimento ipotizzato.</p>
+<div class="summary-grid wallet">
+<article class="metric"><span>Disponibilità oggi</span><strong>@Model.Balance.ToString("C")</strong><small>Saldo registrato in Finanze</small></article>
+<article class="metric"><span>@(delta<0?"Variazione prevista":"Nuovi risparmi")</span><strong class="@(delta<0?"debit":"credit")">@delta.ToString("C")</strong><small>Nei prossimi @(years*12) mesi</small></article>
+<article class="metric primary"><span>Saldo finale stimato</span><strong>@((Model.Balance+delta).ToString("C"))</strong><small>Disponibilità più variazione</small></article>
+</div>
+<h2>Variazione cumulata</h2>
+@foreach(var n in points){
+    var gainAtYear=book.Growth(n);
+    var width=decimal.Round(Math.Abs(gainAtYear)*100/peak,2).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    <div class="forecast-row @(n==years?"focus":"")"><span>@n @(n==1?"anno":"anni")</span>
+    <div aria-hidden="true"><i class="@(gainAtYear<0?"loss":"")" style="width:@(width)%"></i></div><strong>@gainAtYear.ToString("C")</strong></div>
+}
+<p class="muted">Questa simulazione ripete il risultato effettivo del mese scelto. Il budget è un limite di spesa e non viene sottratto una seconda volta.</p>
+</section>

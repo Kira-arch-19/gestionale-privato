@@ -1,0 +1,143 @@
+@model SavingsPlan
+@using System.Globalization
+@{
+    ViewData["Title"]="Budget";
+    var m=(DateOnly)ViewData["Month"]!;
+    var month=m.ToString("yyyy-MM");
+    var end=SavingsPlan.Last(m);
+    var plan=Model.For(m);
+    var available=Model.Available(m).ToList();
+    var limit=end<Model.Today?end:Model.Today;
+    var book=Model.Budget(m);
+    var rows=ViewData["DraftRows"] as List<(string Name,string Amount)> ??
+        book.Categories.Where(x=>x.Assigned>0).Select(x=>(Name:x.Name,Amount:x.Assigned.ToString("0.00"))).ToList();
+    if(rows.Count==0) rows.Add(("",""));
+    var total=ViewData["DraftTotal"] as string ?? (book.Source==null?"":book.Limit.ToString("0.00"));
+    var palette=new[]{"#235be0","#078374","#ef9b36","#9060cd","#d84c73","#3aa7c7","#6f8533","#aa603c","#34496a"};
+    string Color(int i)=>i<palette.Length?palette[i]:"hsl("+((i*137)%360)+" 58% 47%)";
+    string Pie(bool spending){
+        var sum=spending?book.Expenses:book.Limit;
+        if(sum<=0) return "#e4e9f0";
+        decimal cursor=0;
+        var stops=new List<string>();
+        string Pct(decimal n)=>(100*n/sum).ToString("0.####",CultureInfo.InvariantCulture)+"%";
+        for(int i=0;i<book.Categories.Count;i++){
+            var row=book.Categories[i];
+            var part=spending?row.Spent:row.Assigned;
+            if(part<=0) continue;
+            stops.Add(Color(i)+" "+Pct(cursor)+" "+Pct(cursor+part));
+            cursor+=part;
+        }
+        if(cursor<sum) stops.Add("#dbe3f0 "+Pct(cursor)+" 100%");
+        return "conic-gradient("+string.Join(",",stops)+")";
+    }
+    string? Link(DateOnly d)=>Url.Action("List",new{areaKey="personale",module="budget",month=d.ToString("yyyy-MM")});
+}
+<header class="page-header"><div><p class="eyebrow">Area personale</p><h1>Budget mensile</h1></div>
+<div class="wallet-bar"><a asp-action="List" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-month="@month">Finanze</a>
+<a class="button" asp-action="List" asp-route-areaKey="personale" asp-route-module="risparmi" asp-route-month="@month">Risparmi →</a></div></header>
+<div class="wallet-bar section">
+<a class="small-action" href="@Link(m.AddMonths(-1))" aria-label="Mese precedente">←</a><h2>@m.ToString("MMMM yyyy")</h2>
+<a class="small-action" href="@Link(m.AddMonths(1))" aria-label="Mese successivo">→</a><a href="@Link(Model.Current)">Questo mese</a></div>
+<section class="summary-grid wallet">
+<article class="metric primary"><span>Budget generale</span><strong>@(book.Source==null?"Da impostare":book.Limit.ToString("C"))</strong><small>Limite di spesa mensile</small></article>
+<article class="metric"><span>Speso</span><strong>@book.Expenses.ToString("C")</strong><small>Uscite effettive di Finanze</small></article>
+<article class="metric"><span>@(book.Source!=null && book.Remaining<0?"Oltre il budget":"Ancora disponibile")</span><strong class="@(book.Remaining<0?"debit":"credit")">@(book.Source==null?"—":Math.Abs(book.Remaining).ToString("C"))</strong><small>Budget meno uscite</small></article>
+<article class="metric"><span>Risparmio del mese</span><strong class="@(book.Saved<0?"debit":"credit")">@book.Saved.ToString("C")</strong><small>Entrate meno uscite</small></article>
+</section>
+<div class="pie-layout">
+<section class="panel pie-card">
+<h2>Ripartizione mensile</h2>
+<input type="radio" name="pie" id="planned" checked/><label for="planned">Budget</label>
+<input type="radio" name="pie" id="spent"/><label for="spent">Spese effettive</label>
+<div class="pie planned" style="background:@Pie(false)" role="img" aria-label="Budget diviso per categoria. Valori nella tabella."></div>
+<div class="pie spent" style="background:@Pie(true)" role="img" aria-label="Uscite divise per categoria. Valori nella tabella."></div>
+<div class="pie-legend"><b>Categoria</b><b>Budget</b><b>Speso</b>
+@for(int i=0;i<book.Categories.Count;i++){
+    var c=book.Categories[i];
+    <span><i style="background:@Color(i)"></i>@(c.Name==""?"Senza categoria":c.Name)</span>
+    <span>@c.Assigned.ToString("C")</span><span class="@(c.Spent>c.Assigned?"over":"")">@c.Spent.ToString("C")</span>
+}
+@if(book.Unassigned>0){<span><i style="background:#dbe3f0"></i>Da assegnare</span><span>@book.Unassigned.ToString("C")</span><span>—</span>}
+</div>
+@if(book.Source==null){<p class="muted">Imposta il budget e distribuiscilo tra le categorie per vedere la torta.</p>}
+@if(book.Expenses==0){<p class="muted">Nessuna uscita effettiva nel mese.</p>}
+</section>
+<section class="panel">
+<h2>Quanto vuoi spendere?</h2>
+<p class="muted">Il piano vale da questo mese fino al prossimo budget impostato. I movimenti restano invariati.</p>
+@if(book.Source!=null && book.Source!=m){<p>Piano ereditato da @(book.Source?.ToString("MMMM yyyy")).</p>}
+@if(ViewData["BudgetError"] is string error){<p role="alert" class="over">@error</p>}
+<form asp-action="SaveBudget" asp-route-areaKey="personale" method="post" id="allocation-form">
+<input type="hidden" name="month" value="@month"/>
+<label class="field">Budget generale (€)<input name="total" value="@total" placeholder="1200" inputmode="decimal" required/></label>
+<div class="alloc-line"><b>Categoria</b><b>Quota (€)</b><span></span></div>
+<div id="allocations">
+@foreach(var line in rows){
+    <div class="alloc-line"><input name="category" aria-label="Nome categoria" value="@line.Name" placeholder="Es. Casa" maxlength="150"/>
+    <input name="allocation" aria-label="Importo categoria" value="@line.Amount" placeholder="400" inputmode="decimal"/>
+    <button type="button" class="small-action" aria-label="Rimuovi quota">×</button></div>
+}
+</div>
+<button type="button" id="add-allocation" class="small-action">+ Categoria</button>
+<p aria-live="polite" id="unassigned"></p>
+<button class="button">Salva budget</button>
+</form>
+</section>
+</div>
+<script src="~/js/budget.js" asp-append-version="true" defer></script>
+<details class="section panel"><summary>Uscite del mese · @book.Outflows.Count</summary>
+<p>Apri un’uscita per assegnarle una categoria o modificarla.</p>
+@foreach(var expense in book.Outflows){
+<a class="event-row" asp-action="Edit" asp-route-areaKey="personale" asp-route-module="movimenti" asp-route-id="@expense.Id"><span>@(expense.Date?.ToString("dd/MM")) · @expense.Title · @(expense.ExpenseCategory??"Senza categoria")</span><strong>@(expense.Amount?.ToString("C"))</strong></a>
+}
+</details>
+<details class="section panel"><summary>Spese ricorrenti · @plan.Bills.Count</summary>
+<p>Solo i pagamenti registrati in Finanze incidono sul risparmio. Collega un’uscita esistente per evitare duplicati.</p>
+<details class="plan-detail"><summary>+ Aggiungi spesa mensile</summary>
+<form method="post" class="plan-form" asp-action="SaveBill" asp-route-areaKey="personale">
+<label>Nome<input name="title" placeholder="Affitto" required maxlength="150"/></label>
+<label>Importo (€)<input name="amount" inputmode="decimal" required/></label>
+<label>Prima scadenza<input name="first" type="date" required value="@((m==Model.Current?Model.Today:m).ToString("yyyy-MM-dd"))"/></label>
+<label>Fine facoltativa<input type="date" name="last"/></label><button class="button">Aggiungi</button></form></details>
+@if(plan.Bills.Count==0){<p class="muted">Nessuna spesa ricorrente in scadenza nel mese.</p>}
+@foreach(var due in plan.Bills){
+    var b=due.Bill;
+    var pay=due.Payment;
+    <article class="plan-detail">
+    <div class="section-header"><strong>@b.Title · @(b.Amount?.ToString("C"))</strong><span>Scadenza @due.Due.ToString("dd/MM/yyyy")</span></div>
+    @if(pay!=null){
+        <form method="post" class="plan-form" asp-action="BillPayment" asp-route-areaKey="personale">
+        <input type="hidden" name="bill" value="@b.Id"/><input type="hidden" name="month" value="@month"/><input type="hidden" name="existing" value="@pay.Id"/>
+        <strong>@(pay.Date>Model.Today?"Programmata":"Pagata") · @(pay.Date?.ToString("dd/MM")) · @(pay.Amount?.ToString("C"))</strong>
+        <button class="small-action" name="operation" value="unlink">Scollega mantenendo l’uscita</button></form>
+    }else{
+        if(available.Count>0){
+            <form method="post" class="plan-form" asp-action="BillPayment" asp-route-areaKey="personale">
+            <input type="hidden" name="bill" value="@b.Id"/><input type="hidden" name="month" value="@month"/>
+            <label>Già registrata in Finanze?<select name="existing" required><option value="">Scegli un’uscita del mese</option>
+            @foreach(var entry in available){<option value="@entry.Id">@(entry.Date?.ToString("dd/MM")) · @entry.Title · @(entry.Amount?.ToString("C"))</option>}
+            </select></label><button name="operation" value="link" class="button secondary">Collega uscita</button></form>
+        }
+        if(m<=Model.Today){
+            <form method="post" class="plan-form" asp-action="BillPayment" asp-route-areaKey="personale">
+            <input type="hidden" name="bill" value="@b.Id"/><input type="hidden" name="month" value="@month"/>
+            <label>Data pagamento<input name="paid" type="date" min="@m.ToString("yyyy-MM-dd")" max="@limit.ToString("yyyy-MM-dd")" value="@((due.Due>limit?limit:due.Due).ToString("yyyy-MM-dd"))" required/></label>
+            <label>Importo (€)<input name="amount" inputmode="decimal" required value="@(b.Amount?.ToString("0.00"))"/></label>
+            <button class="button" name="operation" value="pay">Registra nuova uscita</button></form>
+        }
+    }
+    </article>
+}
+<details class="plan-detail"><summary>Modifica o termina una ricorrenza (@Model.Bills.Count)</summary>
+@foreach(var bill in Model.Bills){
+<form method="post" class="plan-form" asp-action="SaveBill" asp-route-areaKey="personale">
+<input type="hidden" name="bill" value="@bill.Id"/>
+<label>Nome<input name="title" value="@bill.Title" maxlength="150" required/></label>
+<label>Importo (€)<input name="amount" inputmode="decimal" required value="@(bill.Amount?.ToString("0.00"))"/></label>
+<label>Prima scadenza<input name="first" type="date" required value="@(bill.Date?.ToString("yyyy-MM-dd"))"/></label>
+<label>Fine inclusa<input type="date" name="last" value="@(bill.EndDate?.ToString("yyyy-MM-dd"))"/></label>
+<button class="button secondary">Salva</button></form>
+}
+</details>
+</details>

@@ -1,0 +1,100 @@
+@model CustomerPage
+@{
+    var c=Model.Client;
+    var t=Model.Totals;
+    ViewData["Title"]=c.Title;
+    var admin=User.IsInRole(Roles.Owner);
+    var sections=new Dictionary<string,string>{{"progetti","Lavori"},{"attivita","Promemoria"}};
+    if(admin){sections.Add("incassi","Incassi");sections.Add("canoni","Compensi ricorrenti");}
+}
+<header class="page-header"><div><a asp-action="Index">← Clienti</a><h1>@c.Title</h1>
+<p class="subtitle">@(c.ClientKind ?? "Tipo da definire") · @c.Status</p></div>
+<div class="employee-actions"><a class="button secondary" asp-controller="Agenda" asp-action="New" asp-route-areaKey="azienda" asp-route-client="@c.Id">+ Evento</a><a class="button secondary" href="~/azienda/clienti/@(c.Id)/modifica">Modifica</a>
+<a class="small-action danger-link" asp-action="ConfirmDelete" asp-route-id="@c.Id">Elimina</a></div></header>
+<div class="summary-grid">
+@if(admin){
+<article class="metric primary"><span>Incassato totale</span><strong>@t.Paid.ToString("C")</strong><small>Pagamenti registrati</small></article>
+<article class="metric"><span>Ricorrente previsto / mese</span><strong>@t.Monthly.ToString("C")</strong><small>Canoni attivi · @t.ActivePlans</small></article>
+}
+<article class="metric"><span>Lavori completati</span><strong>@t.Completed</strong></article>
+<article class="metric"><span>Promemoria aperti</span><strong>@t.OpenReminders</strong></article>
+</div>
+<section class="panel"><h2>Anagrafica</h2><div class="client-fields">
+@foreach(var f in new (string Label,string? Value)[]{("Nome",c.FirstName),("Cognome",c.LastName),("Denominazione",c.CompanyName),("Referente",c.ContactName),("Telefono",c.ContactPhone),("Indirizzo",c.Address),("Partita IVA",c.VatNumber),("Email",c.ContactEmail),("SDI",c.Sdi),("PEC",c.Pec),("Codice fiscale",c.TaxCode),("Note",c.Notes)}){
+    if(!string.IsNullOrWhiteSpace(f.Value)){<div class="field"><small>@f.Label</small><span style="white-space:pre-wrap;overflow-wrap:anywhere">@f.Value</span></div>}
+}
+</div></section>
+@foreach(var group in sections){
+    var kind=group.Key;
+    var isWork=kind=="progetti" || kind=="attivita";
+    var rows=Model.Items.Where(x=>x.Module==kind).ToList();
+    if(kind=="attivita"){rows=rows.OrderBy(x=>x.Status=="Completato").ThenBy(x=>x.Date??DateOnly.MaxValue).ThenBy(x=>x.Time).ToList();}
+    var available=Model.Available.Where(x=>x.Module==kind).ToList();
+    <section class="section panel">
+    <div class="section-header"><h2>@group.Value</h2><div class="employee-actions">
+        @if(kind=="incassi"){
+            <a class="button" asp-action="Item" asp-route-id="@c.Id" asp-route-kind="incassi" asp-route-acconto="true">+ Acconto</a>
+        }
+        @if(kind=="progetti"){<a class="button secondary" asp-controller="Projects" asp-action="New" asp-route-clientId="@c.Id">+ Nuovo lavoro</a>}
+        else if(kind=="attivita"){<a class="button secondary" asp-controller="Activities" asp-action="New" asp-route-client="@c.Id">+ Promemoria</a>}
+        else {<a class="button secondary" asp-action="Item" asp-route-id="@c.Id" asp-route-kind="@kind">@(kind=="incassi"?"+ Incasso":"+ Aggiungi")</a>}
+    </div></div>
+    @if(kind=="canoni"){<p class="muted">I canoni attivi sono riportati alla media mensile. Usa Pagamenti per registrare il mese e la data di incasso.</p>}
+    @if(kind=="progetti"){<p class="muted">I lavori sono condivisi con Progetti. Il valore previsto non aumenta gli incassi.</p>}
+    @if(kind=="attivita"){<p class="muted"><a asp-controller="Activities" asp-action="Index" asp-route-client="@c.Id">Vedi anche le attività dei progetti di questo cliente →</a></p>}
+    @if(available.Count>0){
+    <form method="post" class="form-actions" asp-action="Link" asp-route-id="@c.Id">
+    <select name="itemId" aria-label="Elemento da collegare" style="width:min(100%,360px)" required><option value="">Seleziona @(kind=="progetti"?"un progetto":"un’attività")</option>
+    @foreach(var entry in available){<option value="@entry.Id">@entry.Title · @entry.Status</option>}
+    </select><button class="button secondary">Collega esistente</button></form>}
+    @if(rows.Count==0){<p class="muted">Nessuna voce registrata.</p>}
+    @foreach(var x in rows){
+        var active=(!x.Date.HasValue || x.Date<=Model.Today) && (!x.EndDate.HasValue || x.EndDate>=Model.Today);
+        var balance=JobBalance.For(x,Model.Items);
+        <article class="client-line">
+        <div>@if(kind=="progetti"){<a asp-controller="Projects" asp-action="Details" asp-route-id="@x.Id"><strong>@x.Title</strong></a>}else{<strong>@x.Title</strong>}
+        @if(x.Status!=null){<span class="status">@x.Status</span>}
+        @if(kind=="canoni"){<span class="status">@(active?"Attivo":x.Date>Model.Today?"Futuro":"Terminato")</span>}
+        @if(kind=="attivita" && x.Status!="Completato" && x.Date<Model.Today){<span class="danger-link">Scaduto</span>}
+        @if(kind!="progetti"){<div class="item-note">@(x.Date?.ToString("dd/MM/yyyy")) @(x.Time?.ToString("HH:mm")) @(x.EndDate.HasValue?" → "+x.EndDate.Value.ToString("dd/MM/yyyy"):"")</div>}
+        @if(admin && kind=="progetti" && (x.Status=="Completato" || balance.Paid>0)){
+            <div class="item-note"><strong>@balance.State</strong> · Incassato @balance.Paid.ToString("C")
+            @if(balance.Remaining is decimal rest){<span> · Residuo @rest.ToString("C")</span>}</div>
+        }
+        @if(kind=="incassi" && x.PaidMonth is DateOnly period){<div class="item-note">Competenza · @period.ToString("MMMM yyyy")</div>}
+        @if(kind=="canoni"){
+            var receipts=Model.Items.Where(e=>e.PlanId==x.Id).OrderByDescending(e=>e.PaidMonth).ToList();
+            var current=receipts.FirstOrDefault(e=>e.PaidMonth==new DateOnly(Model.Today.Year,Model.Today.Month,1));
+            if(current!=null){<div class="item-note">@Model.Today.ToString("MMMM yyyy") · Pagato il @(current.Date?.ToString("dd/MM/yyyy"))</div>}
+            if(receipts.Count>0){
+            <details><summary>Storico pagamenti (@receipts.Count)</summary>
+            @foreach(var receipt in receipts){
+                <div><a asp-controller="Recurring" asp-action="Index" asp-route-client="@c.Id" asp-route-month="@(receipt.PaidMonth?.ToString("yyyy-MM"))">@(receipt.PaidMonth?.ToString("MMMM yyyy"))</a> · @(receipt.Amount?.ToString("C")) · @(receipt.Date?.ToString("dd/MM/yyyy"))</div>
+            }</details>}
+        }
+        @if(kind=="incassi" && x.JobId is Guid jobId){
+            <div class="item-note">Lavoro · @(Model.Items.FirstOrDefault(e=>e.Id==jobId)?.Title)</div>
+        }
+        <div class="item-note">@x.Notes</div></div>
+        <div>@if(admin){<strong>@(x.Amount?.ToString("C"))</strong>}
+        <div class="employee-actions">
+        @if(admin && kind=="canoni"){
+            <a class="button secondary" asp-controller="Recurring" asp-action="Index" asp-route-client="@c.Id" asp-fragment="@("plan-"+x.Id)">Pagamenti</a>
+        }
+        @if(admin && kind=="progetti" && (balance.Remaining==null || balance.Remaining>0)){
+            <a class="small-action" asp-action="Item" asp-route-id="@c.Id" asp-route-kind="incassi" asp-route-acconto="true" asp-route-lavoro="@x.Id">Registra acconto</a>
+        }
+        @if(admin && kind=="progetti" && x.Status=="Completato" && (balance.Remaining==null || balance.Remaining>0)){
+            <a class="button" asp-action="Collect" asp-route-jobId="@x.Id">Registra incasso</a>
+        }
+        @if(kind=="progetti"){<a class="small-action" asp-controller="Projects" asp-action="Edit" asp-route-id="@x.Id">Modifica</a>}
+        else if(kind=="attivita"){<a class="small-action" asp-controller="Activities" asp-action="Edit" asp-route-id="@x.Id">Modifica</a>}
+        else{<a class="small-action" asp-action="Item" asp-route-id="@c.Id" asp-route-kind="@kind" asp-route-itemId="@x.Id">Modifica</a>}
+        @if(isWork && x.Status!="Completato"){
+        <form method="post" asp-action="Complete" asp-route-id="@c.Id" asp-route-itemId="@x.Id"><button class="small-action">Completa</button></form>}
+        <form method="post" asp-action="Remove" asp-route-id="@c.Id" asp-route-itemId="@x.Id" onsubmit="return confirm('Confermi questa operazione?')">
+        <button class="small-action danger-link">@(isWork?"Scollega":"Elimina")</button></form>
+        </div></div></article>
+    }
+    </section>
+}

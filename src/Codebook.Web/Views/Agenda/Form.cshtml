@@ -1,0 +1,52 @@
+@model AgendaInput
+@{
+    var area=ViewContext.RouteData.Values["areaKey"]?.ToString()?.ToLowerInvariant();
+    var id=ViewContext.RouteData.Values["id"];
+    var mode=ViewData["Mode"] as string;
+    var types=(string[])ViewData["Types"]!;
+    var day=Model.Start?.ToString("yyyy-MM-dd");
+    ViewData["Title"]=id==null?"Nuovo evento":"Modifica evento";
+}
+<header class="page-header">
+    <div><a asp-action="Index" asp-route-areaKey="@area" asp-route-day="@day" asp-route-view="@mode">← @(area=="personale"?"Agenda personale":"Agenda aziendale")</a>
+    <h1>@ViewData["Title"]</h1></div>
+    @if(id!=null){<a class="button secondary danger-link" asp-action="ConfirmDelete" asp-route-areaKey="@area" asp-route-id="@id">Elimina evento</a>}
+</header>
+<section class="panel form-panel">
+<form method="post" asp-antiforgery="true">
+<input type="hidden" name="view" value="@mode"/>
+<div asp-validation-summary="All" class="validation"></div>
+<div class="field"><label asp-for="Title">Titolo</label><input asp-for="Title" maxlength="150" placeholder="Se vuoto, viene usato il tipo di evento" /></div>
+<div class="field"><label asp-for="Type">Tipo di evento</label><select asp-for="Type">@foreach(var t in types){<option value="@t">@t</option>}</select></div>
+<div class="client-fields">
+<div class="field"><label asp-for="Start">Data</label><input asp-for="Start" type="date" asp-format="{0:yyyy-MM-dd}" min="1900-01-01" max="2199-12-31" required /></div>
+<div class="field"><label asp-for="End">Ultimo giorno incluso</label><input asp-for="End" type="date" asp-format="{0:yyyy-MM-dd}" max="2199-12-31" /><small>Lascia vuoto per un solo giorno.</small></div>
+<div class="field"><label asp-for="From">Ora inizio</label><input asp-for="From" type="time" asp-format="{0:HH:mm}" /></div>
+<div class="field"><label asp-for="Until">Ora fine</label><input asp-for="Until" type="time" asp-format="{0:HH:mm}" /></div>
+</div>
+<p class="muted">Lascia vuoti gli orari per un evento di tutta la giornata.</p>
+<div class="field"><label asp-for="Place">Luogo o link alla riunione</label><input asp-for="Place" maxlength="250" /></div>
+@if(ViewData["Projects"] is List<ActivityChoice> jobs && ViewData["Clients"] is List<ActivityChoice> clients){
+<div class="client-fields">
+<div class="field"><label asp-for="Project">Progetto</label><select asp-for="Project"><option value="">Nessun progetto</option>
+@foreach(var job in jobs){<option value="@job.Id" data-client="@job.Related">@job.Title</option>}</select></div>
+<div class="field"><label asp-for="Client">Cliente</label><select asp-for="Client"><option value="">Nessun cliente</option>
+@foreach(var c in clients){<option value="@c.Id">@c.Title</option>}</select><small>Il cliente segue il progetto selezionato.</small></div>
+</div>
+<script>
+(()=>{
+const project=document.getElementById("Project"),client=document.getElementById("Client");
+let manual=client.value;
+function sync(){
+    client.disabled=Boolean(project.value);
+    client.value=project.value?(project.selectedOptions[0].dataset.client||""):manual;
+}
+client.addEventListener("change",()=>manual=client.value);
+project.addEventListener("change",sync);sync();
+})();
+</script>
+}
+<div class="field"><label asp-for="Notes">Note</label><textarea asp-for="Notes" rows="4" maxlength="2000"></textarea></div>
+<div class="form-actions"><button class="button">Salva evento</button><a class="button secondary" asp-action="Index" asp-route-areaKey="@area" asp-route-day="@day" asp-route-view="@mode">Annulla</a></div>
+</form>
+</section>

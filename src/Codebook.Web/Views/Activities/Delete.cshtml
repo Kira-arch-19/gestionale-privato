@@ -1,0 +1,7 @@
+@model string
+@{var id=ViewContext.RouteData.Values["id"]; ViewData["Title"]="Elimina attività";}
+<h1>Eliminare questa attività?</h1>
+<section class="panel form-panel"><strong>@Model</strong><p class="muted">L’eliminazione vale anche nella scheda cliente o progetto collegata.</p>
+<form method="post" asp-action="Delete" asp-route-id="@id" class="form-actions">
+<button class="button danger">Elimina definitivamente</button><a class="button secondary" asp-action="Index">Annulla</a>
+</form></section>

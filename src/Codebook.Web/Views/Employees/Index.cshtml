@@ -1,0 +1,73 @@
+@model IReadOnlyList<EmployeeRow>
+@{
+    ViewData["Title"] = "Dipendenti";
+}
+<header class="page-header">
+    <div><h1>Dipendenti</h1><p class="subtitle">Gestisci gli accessi all'area aziendale.</p></div>
+    <a asp-action="Create" class="button">+ Aggiungi dipendente</a>
+</header>
+<section class="panel current-user">
+    <div><p class="eyebrow">Account corrente · Amministratore</p>
+        @if (ViewData["CurrentName"] is string displayName) { <strong>@displayName</strong> }
+        <p>@ViewData["CurrentEmail"]</p>
+    </div>
+    <a class="button secondary" asp-controller="Account" asp-action="Profile">Il mio account</a>
+</section>
+<section class="summary-grid" aria-label="Riepilogo dipendenti">
+    <article class="metric"><span>Dipendenti totali</span><strong>@Model.Count</strong></article>
+    <article class="metric"><span>Account attivi</span><strong>@Model.Count(x => x.IsActive)</strong></article>
+    <article class="metric"><span>Account disattivati</span><strong>@Model.Count(x => !x.IsActive)</strong></article>
+</section>
+<div class="panel">
+@if (Model.Count == 0)
+{
+    <div class="empty"><h2>Nessun dipendente registrato</h2><p>Crea un account per consentire l'accesso all'area aziendale.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="employees-table">
+            <thead><tr><th>Nome e accesso</th><th>Ruolo</th><th>Stato</th><th>Azioni</th></tr></thead>
+            <tbody>
+            @foreach (var employee in Model)
+            {
+                <tr>
+                    <td><strong>@(employee.DisplayName ?? employee.Email)</strong>
+                        @if (!string.IsNullOrWhiteSpace(employee.DisplayName)) { <small class="employee-email">@employee.Email</small> }
+                    </td>
+                    <td>Dipendente</td>
+                    <td><div class="employee-state">
+                        <span class="status @(employee.IsActive ? "state-active" : "state-inactive")">@(employee.IsActive ? "Attivo" : "Disattivato")</span>
+                        @if (employee.IsLocked) { <span class="status state-pending">Bloccato</span> }
+                        @if (employee.MustChangePassword) { <span class="status state-pending">Cambio password richiesto</span> }
+                    </div></td>
+                    <td><div class="employee-actions">
+                        <a class="small-action" asp-action="Edit" asp-route-id="@employee.Id">Modifica</a>
+                        <a class="small-action" asp-action="ResetPassword" asp-route-id="@employee.Id">Reset password</a>
+                        @if (employee.IsLocked)
+                        {
+                            <form asp-action="Unlock" asp-route-id="@employee.Id" method="post">
+                                <button class="small-action" type="submit">Sblocca</button>
+                            </form>
+                        }
+                        @if (employee.IsActive)
+                        {
+                            <form asp-action="Deactivate" asp-route-id="@employee.Id" method="post">
+                                <button class="small-action danger-link" type="submit">Disattiva</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <form asp-action="Activate" asp-route-id="@employee.Id" method="post">
+                                <button class="small-action" type="submit">Riattiva</button>
+                            </form>
+                        }
+                        <a class="small-action danger-link" asp-action="ConfirmDelete" asp-route-id="@employee.Id">Elimina</a>
+                    </div></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+</div>

@@ -1,0 +1,41 @@
+@model Notebook
+@{
+    var diary=Model.Journal;
+    var slug=diary?"idee":"promemoria";
+    ViewData["Title"]=diary?"Diario CEO":"Promemoria";
+    var choices=diary?Modules.Find(Workspace.Personal,"idee")!.Statuses!.Select(x=>(Key:x,Label:x)).Prepend((Key:"",Label:"Tutte le pagine")).ToList():
+        new List<(string Key,string Label)>{("","Da fare"),("oggi","Oggi"),("scaduti","Scaduti"),("fatti","Completati"),("tutti","Tutti")};
+}
+<header class="page-header"><div><p class="eyebrow">Area personale · Riservata</p><h1>@ViewData["Title"]</h1>
+<p class="subtitle">@(diary?"Uno spazio privato per idee, decisioni e lezioni della giornata.":"Impegni e scadenze personali, sincronizzati con l’agenda.")</p></div>
+<a class="button" asp-action="Create" asp-route-areaKey="personale" asp-route-module="@slug">@(diary?"+ Scrivi una pagina":"+ Promemoria")</a></header>
+<section class="panel">
+<form method="get" class="notebook-filter">
+<input type="search" name="q" placeholder="Cerca nel titolo e nel testo" aria-label="Cerca" value="@Model.Search"/>
+<select name="filter" aria-label="Filtra">
+@foreach(var choice in choices){<option value="@choice.Key" selected="@(choice.Key==Model.Filter)">@choice.Label</option>}
+</select><button class="button secondary">Filtra</button>
+<a asp-action="List" asp-route-areaKey="personale" asp-route-module="@slug">Azzera</a></form>
+</section>
+@if(diary){<p class="journal-prompt">Quale decisione hai preso oggi? Cosa hai imparato e cosa vuoi provare domani?</p>}
+else{<p><a asp-controller="Agenda" asp-action="Index" asp-route-areaKey="personale" asp-route-filter="Promemoria">Vedi in agenda →</a></p>}
+@if(Model.Rows.Count==0){<div class="panel empty">@(diary?"Nessuna pagina da mostrare.":"Nessun promemoria da mostrare.")</div>}
+@foreach(var row in Model.Rows){
+    var finished=row.Status=="Fatto";
+    var late=!diary && PersonalRules.Late(row,Model.Today,Model.Now);
+    var date=PersonalRules.PageDate(row);
+    <article id="entry-@row.Id" class="panel notebook-entry @(diary?"diary":late?"late":"")">
+    <div class="section-header"><span class="eyebrow">@date.ToString("ddd d MMM yyyy") @(row.Time?.ToString("HH:mm"))</span>
+    <span class="status">@(diary?row.Status:finished?"Completato":late?"Scaduto":date==Model.Today?"Oggi":"Da fare")</span></div>
+    <h2>@row.Title</h2>
+    @if(!string.IsNullOrWhiteSpace(row.Notes)){<p class="journal-text">@row.Notes</p>}
+    <div class="wallet-bar">
+    @if(!diary){
+       <form method="post" asp-action="MemoState" asp-route-areaKey="personale" asp-route-id="@row.Id">
+       <input type="hidden" name="q" value="@Model.Search"/><input type="hidden" name="filter" value="@Model.Filter"/>
+       <button class="small-action" name="complete" value="@(finished?"false":"true")">@(finished?"Riapri":"Segna fatto")</button></form>
+    }
+    <a asp-action="Edit" asp-route-areaKey="personale" asp-route-module="@slug" asp-route-id="@row.Id">Modifica</a>
+    <a class="danger-link" asp-action="ConfirmDelete" asp-route-areaKey="personale" asp-route-module="@slug" asp-route-id="@row.Id">Elimina</a>
+    </div></article>
+}

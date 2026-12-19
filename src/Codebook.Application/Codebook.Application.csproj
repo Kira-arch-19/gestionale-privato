@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup><ProjectReference Include="../Codebook.Domain/Codebook.Domain.csproj" /></ItemGroup>
+</Project>

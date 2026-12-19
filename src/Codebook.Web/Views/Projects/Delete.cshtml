@@ -1,0 +1,5 @@
+@model BusinessEntry
+@{ViewData["Title"]="Elimina progetto";}
+<h1>Eliminare @Model.Title?</h1>
+<section class="panel form-panel"><p>Solo i progetti privi di pagamenti, attività, ore, costi e allegati possono essere eliminati.</p>
+<form method="post" class="form-actions" asp-action="Delete" asp-route-id="@Model.Id"><button class="button danger">Elimina definitivamente</button><a class="button secondary" asp-action="Details" asp-route-id="@Model.Id">Annulla</a></form></section>

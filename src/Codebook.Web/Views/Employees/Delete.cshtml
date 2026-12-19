@@ -1,0 +1,14 @@
+@model EmployeeRow
+@{ ViewData["Title"] = "Elimina dipendente"; }
+<h1>Elimina dipendente</h1>
+<section class="panel form-panel">
+    <p><strong>@Model.DisplayName</strong> @Model.Email</p>
+    <p class="subtitle">L'account verrà eliminato definitivamente e le sessioni perderanno accesso alla prossima richiesta. I dati aziendali resteranno disponibili. Se vuoi sospendere l'accesso, torna all'elenco e scegli Disattiva.</p>
+    <form method="post" asp-action="Delete" asp-route-id="@Model.Id">
+        <div asp-validation-summary="All" class="validation"></div>
+        <div class="field"><label for="confirmEmail">Per confermare, riscrivi l'email del dipendente</label>
+        <input id="confirmEmail" name="confirmEmail" type="email" required autocomplete="off" /></div>
+        <div class="form-actions"><button type="submit" class="button danger">Elimina definitivamente</button>
+        <a asp-action="Index" class="button secondary">Annulla</a></div>
+    </form>
+</section>

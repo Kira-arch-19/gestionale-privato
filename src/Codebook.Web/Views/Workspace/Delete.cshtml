@@ -1,0 +1,13 @@
+@model EntryForm
+@{
+    ViewData["Title"] = "Conferma eliminazione";
+}
+<h1>Eliminare questo elemento?</h1>
+<div class="panel form-panel">
+    <p>Stai eliminando <strong>@Model.Draft.Title</strong> dal modulo @Model.Module.Name. L'operazione non è reversibile dal gestionale.</p>
+    @if(Model.Module.Slug=="movimenti"){<p>@Model.Draft.Status · @(Model.Draft.Amount?.ToString("C")) · @(Model.Draft.Date?.ToString("dd/MM/yyyy"))</p>}
+    <form asp-action="Delete" asp-route-areaKey="@Model.Area" asp-route-module="@Model.Module.Slug" asp-route-id="@Model.Id" method="post" class="form-actions">
+        <button class="button danger" type="submit">Elimina definitivamente</button>
+        <a class="button secondary" asp-action="List" asp-route-areaKey="@Model.Area" asp-route-module="@Model.Module.Slug">Annulla</a>
+    </form>
+</div>

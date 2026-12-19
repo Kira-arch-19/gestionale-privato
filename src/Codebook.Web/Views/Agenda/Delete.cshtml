@@ -1,0 +1,13 @@
+@model IEntry
+@{
+    ViewData["Title"]="Elimina evento";
+    var area=ViewContext.RouteData.Values["areaKey"];
+}
+<h1>Eliminare questo evento?</h1>
+<section class="panel form-panel">
+<strong>@Model.Title</strong><p>@(Model.Date?.ToString("dd/MM/yyyy")) @(Model.Time?.ToString("HH:mm"))</p>
+<form class="form-actions" asp-action="Delete" asp-route-id="@Model.Id" asp-route-areaKey="@area" method="post">
+<button class="button danger">Elimina definitivamente</button>
+<a class="button secondary" asp-action="Edit" asp-route-id="@Model.Id" asp-route-areaKey="@area">Annulla</a>
+</form>
+</section>
